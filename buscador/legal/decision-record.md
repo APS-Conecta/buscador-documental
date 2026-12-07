@@ -32,7 +32,7 @@
 | Decision | Choice | Decided by | Date | Reference (document id, minute, ticket) |
 |---|---|---|---|---|
 | Legal basis and lawfulness of recording Meetings and turning them into text to write their Actas (Ley 21.719, Ley 20.584) | _ | counsel | _ | _ |
-| Recordings and Transcripts: purpose | _ (design's choice: only to write and rewrite the Meeting's Acta) | counsel | _ | _ |
+| Recordings and Transcripts: purpose | _ (design's choice: only to write and rewrite the Meeting's Acta, which its Secretario de actas checks by hearing the Pieces and reading the Transcript) | counsel | _ | _ |
 | Recordings and Transcripts: who can reach them | _ (design's choice: through «IA», the Secretario de actas alone; an admin's «Estado» shows a cut-off Meeting's Secretario de actas, title and times and can end it or delete its Recording; the files belong to the Recordings account, disabled for login) | counsel and the establishment | _ | _ |
 | Recordings and Transcripts: retention | _ (design's choice: deleted by «Finalizar», or by the daily retention job's first run a day or more after the Acta is saved; an Interrumpida Meeting has its Acta written after 7 days; a Meeting whose Acta failed keeps them until «Reintentar» saves it) | counsel | _ | _ |
 | Recordings and Transcripts: outside backups | _ (design's choice: the nightly backup skips the Recordings account's home; a disk lost before the Acta is written loses that Meeting) | counsel and the establishment | _ | _ |
