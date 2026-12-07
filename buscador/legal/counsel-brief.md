@@ -1,6 +1,6 @@
 # Brief for counsel (draft)
 
-It covers two apps of the suite, reviewed together: Buscador Documental first, then «IA».
+It covers two apps of the suite, reviewed together: Buscador Documental first, then «IA», and last «Escriba Virtual», the section of «IA» that records Meetings.
 
 ## What the system is
 Buscador Documental is a Nextcloud app for the staff of a primary-care establishment. It reads the text of the documents in folders the administrator includes (including scanned documents, by text recognition) and lets each person search only what they can already open in Nextcloud. It is installed on the establishment's own server.
@@ -49,3 +49,30 @@ Smaller scope only (some folders), per-folder notice, shorter audit retention, d
 
 ### Options we can implement either way
 Keep folders or apps with patient data out; record each read and view in the audit log; require an Editor's approval before an Edition is published; shorter retention; a tag that keeps a file or folder out of «IA»; Reviews only, without Bulletins; the Resumen hidden, keeping the parts built from data.
+
+## «Escriba Virtual»
+
+### What it is
+«Escriba Virtual» is a section of «IA», already built (APS-Conecta/ia at d9b20e3). A member of staff, as Secretario de actas, records a Meeting held in one room with one device's browser. The suite's Speech model turns the audio into text (the Transcript), and «IA»'s Model writes the Meeting's minutes (the Acta) from that text: a document saved in a folder the Secretario de actas chose (the Destination), which people then correct in the file.
+
+### What it does with personal data
+- **Records** the Meeting's audio (the Recording), paused parts left out, up to 3 hours, and turns it into text without saying who spoke. The people present, and anyone they speak of, patients included, can be in it. Nothing detects or removes patient data, so a clinical case meeting's Recording, Transcript and Acta hold whatever was said about patients.
+- **Asks the Secretario de actas, not the others in the room.** Recording does not start until the Secretario de actas ticks «Informé a los asistentes que la reunión será grabada.» «IA» shows nothing to the others present, collects no consent from them, lets no one object and keeps no record of who was told.
+- **Stores** the Recording and the Transcript as files in the home of an account «IA» creates for them, disabled for login (`ia-grabaciones`), never in the database; the suite's nightly backup skips that home. Through «IA», only the Secretario de actas can hear the Recording or read the Transcript. An administrator sees, for a Meeting whose recording was cut off, its Secretario de actas, title and times, not its content, and can end it (its Acta is written) or delete its Recording.
+- **Deletes** the Recording and the Transcript when the Secretario de actas finalizes the Acta («Finalizar»), or at the daily retention job's first run a day or more after the Acta was last saved, so they stay at least a day unless the Acta is finalized first; asking for the Acta again («Rehacer acta») starts that day again. A Meeting cut off and left alone has its Acta written after 7 days. A Meeting whose Acta could not be saved keeps them until an administrator's retry saves it.
+- **Saves the Acta** in the «Actas» folder of the Destination. Whoever can open that folder can read and correct the Acta; «IA» adds no permission. The Acta then is an ordinary file, kept in versions, the trash bin and backups, and ends «Borrador redactado con IA a partir de la grabación; revisado por …» with the Secretario's name.
+- **Does not send audio or text out of the server.** The Speech model runs in its own container in the suite, and «IA» reaches it and the Model only through Nextcloud's AI layer. An administrator could point either at another server; the suite never does.
+- **Writes no audio, Transcript or Acta text in Nextcloud's logs.** While an Acta is written, parts of the Transcript and the Model's notes pass through the database, which the nightly backup copies.
+
+### Questions about «Escriba Virtual»
+1. Is it lawful under Ley 21.719 and Ley 20.584 to record staff Meetings and turn them into text with a local Speech model in order to write their Actas? On what legal basis?
+2. Is the Secretario's confirmation that the people present were told enough, or must each person consent, be able to object, or be recorded as told? What must they be told before recording starts?
+3. May Meetings where patients are discussed, a clinical case meeting among them, be recorded? If so, under which conditions; if not, how should the establishment keep them out?
+4. Is the retention right: the Recording and the Transcript until «Finalizar» or the first daily run a day after the Acta, up to 7 days more for a Meeting cut off, and until it is saved for an Acta that failed; the Acta as any other document of the establishment?
+5. Is it acceptable that the Recordings stay out of backups, so a disk lost before the Acta is written loses that Meeting?
+6. Is the Secretario de actas the right only person to hear the Recording and read the Transcript, and must an administrator's end or deletion of a cut-off Meeting be recorded?
+7. What must the «Escriba Virtual» staff notice say, and where must it be shown?
+8. Is the DPIA owner the same as for «IA»?
+
+### Options we can implement either way
+«Escriba Virtual» off, or limited to some groups (an existing setting); a script on the recording page for the Secretario de actas to read aloud; a record of the confirmation; a shorter time before the Recording and the Transcript are deleted, or a limit for a Meeting whose Acta failed; Destinations limited to chosen folders; a rule that keeps clinical case meetings out.

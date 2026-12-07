@@ -26,3 +26,20 @@
 | Connector pointed away from the suite server? conditions | _ (default: suite server only) | establishment | _ | _ |
 | DPIA part for «IA» approved, owner | _ | data protection owner | _ | _ |
 | «IA» staff notice approved | _ | counsel and the establishment | _ | _ |
+
+**«Escriba Virtual»** (APS-Conecta/ia#68, the section of «IA» that records Meetings; same review, APS-Conecta/gestion-aio#164)
+
+| Decision | Choice | Decided by | Date | Reference (document id, minute, ticket) |
+|---|---|---|---|---|
+| Legal basis and lawfulness of recording Meetings and turning them into text to write their Actas (Ley 21.719, Ley 20.584) | _ | counsel | _ | _ |
+| Recordings and Transcripts: purpose | _ (design's choice: only to write and rewrite the Meeting's Acta) | counsel | _ | _ |
+| Recordings and Transcripts: who can reach them | _ (design's choice: through «IA», the Secretario de actas alone; an admin's «Estado» shows a cut-off Meeting's Secretario de actas, title and times and can end it or delete its Recording; the files belong to the Recordings account, disabled for login) | counsel and the establishment | _ | _ |
+| Recordings and Transcripts: retention | _ (design's choice: deleted by «Finalizar», or by the daily retention job's first run a day or more after the Acta is saved; an Interrumpida Meeting has its Acta written after 7 days; a Meeting whose Acta failed keeps them until «Reintentar» saves it) | counsel | _ | _ |
+| Recordings and Transcripts: outside backups | _ (design's choice: the nightly backup skips the Recordings account's home; a disk lost before the Acta is written loses that Meeting) | counsel and the establishment | _ | _ |
+| Actas: folder permissions | _ (design's choice: saved in the «Actas» folder of the Secretario's Destination; whoever can open it reads and corrects the Acta; «IA» adds no permission) | establishment | _ | _ |
+| Actas: clinical content, a clinical case meeting included | _ (design's choice: recorded like any Meeting; nothing detects or removes patient data) | counsel and the establishment | _ | _ |
+| The consent step | _ (design's choice: the Secretario de actas confirms «Informé a los asistentes que la reunión será grabada.» before recording starts; the others present are not asked) | counsel | _ | _ |
+| The local Speech model | _ (design's choice: in its own container in the suite, reached only through Nextcloud's AI layer) | establishment | _ | _ |
+| No-logs rule | _ (design's choice: no audio, Transcript or Acta text in any log) | establishment | _ | _ |
+| DPIA part for «Escriba Virtual» approved, owner | _ | data protection owner | _ | _ |
+| «Escriba Virtual» staff notice approved | _ | counsel and the establishment | _ | _ |
