@@ -69,7 +69,7 @@ La etapa S1 entrega el recorrido completo mínimo: una aplicación de Nextcloud 
 
 ## Decisiones de la etapa S6 (interfaz)
 
-- **Pila**: Vue 3 con `@nextcloud/vue` 9 por subrutas, construido con Vite 7 y `@nextcloud/vite-config` dentro de una imagen Node 24 fijada por huella; `js/` y `css/` se versionan y CI falla si difieren de lo que producen las fuentes (ADR-0016). Tres puntos de entrada: página de búsqueda, administración y pestaña de Archivos.
+- **Pila**: Vue 3 con `@nextcloud/vue` 9 por subrutas, construido con Vite 7 y `@nextcloud/vite-config` dentro de una imagen Node 24 fijada por huella; `js/` y `css/` se construyen y no se versionan (ADR-0016, enmienda del 23 de octubre de 2026). Tres puntos de entrada: página de búsqueda, administración y pestaña de Archivos.
 - **Presupuesto**: la primera carga de la página pesa 162 KB comprimidos (límite 250 KB), medido en cada construcción.
 - **Esquema 5**: `file_meta.owner` (propiedad) y el filtro de lectura incierta (`page.ocr_conf` bajo el umbral, 60 por defecto). Los resultados de la página llevan ruta, fecha, propietario e indicador; la barra de Nextcloud conserva la forma corta.
 - **Páginas por cursor**: no hay botones numerados; los cursores firmados (primera, anterior, siguiente, última) mantienen un orden congelado sin repeticiones ni saltos.
@@ -111,9 +111,9 @@ Todo corre en Docker, en el proyecto de compose `bd-s1`, solo en `127.0.0.1`. De
 
 ### Pruebas de la interfaz (S6)
 
-- `make -C app test-js`: Vitest + jsdom + axe (59 pruebas): estado de URL, extractos, formatos, página de búsqueda en todos sus estados, administración, pestaña de Archivos y reglas de las fuentes (sin importar todo `@nextcloud/vue`, sin colores fijos, sin servidores externos).
+- `make -C app test-js`: Vitest + jsdom + axe (72 pruebas): estado de URL, extractos, formatos, página de búsqueda en todos sus estados, administración, pestaña de Archivos y reglas de las fuentes (sin importar todo `@nextcloud/vue`, sin colores fijos, sin servidores externos).
 - `make -C app build-js`: construye `js/` y `css/` y verifica el presupuesto. El paquete va fuera de git (incidencia 43): en cada pull request y etiqueta `v*` lo construye y empaca `.github/workflows/release.yml`, el flujo compartido de la organización, que además firma y publica la versión en una etiqueta.
-- `make -C app test-e2e-ui`: Playwright 1.56.1 en imagen fijada contra la pila real (10 comprobaciones): teclado, URL, 360 px, movimiento reducido, contraste alto, axe real, barra de búsqueda de Nextcloud, pestaña de Archivos y administración (y 403 para quien no es administrador).
+- `make -C app test-e2e-ui`: Playwright 1.56.1 en imagen fijada contra la pila real (11 comprobaciones): teclado, URL, 360 px, movimiento reducido, contraste alto, axe real, barra de búsqueda de Nextcloud, pestaña de Archivos, administración (y 403 para quien no es administrador) y la captura de la versión: la página de búsqueda con los tres documentos de prueba, en español y a 1280 × 800, que `tests/e2e/ui.sh` guarda en `app/dist/buscador-documental.png` y que el trabajo `shot` de `.github/workflows/release.yml` adjunta a la versión que publica una etiqueta `v*`.
 
 ## Repetir las mediciones
 
