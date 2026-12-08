@@ -1,6 +1,6 @@
 # Worker tests run in the worker image (no Python deps on the host). The spec is mounted read-only from the app.
 IMG := bd-s1-worker
-.PHONY: image test test-sandbox test-laws test-glossary test-image eval-ocr
+.PHONY: image test test-sandbox test-laws test-tools test-image eval-ocr
 image:
 	docker build -q -t $(IMG) . >/dev/null
 test: image
@@ -24,7 +24,7 @@ test-laws: image
 
 # The tools' tests (tools/tests/): the glossary builder (tools/build_glossary.py) with its fixture, and the screenshot upload
 # (tools/attach_screenshot.sh) against a stand-in gh, run in the worker image like the other Python tests.
-test-glossary: image
+test-tools: image
 	docker run --rm -v "$(CURDIR)/../tools":/t:ro -w /t -e PYTHONPATH=/t -e PYTHONDONTWRITEBYTECODE=1 $(IMG) python3 -m pytest -q -p no:cacheprovider tests
 
 # A-QUAL-1: pooled CER/WER of the page-by-page pipeline against the S0 synthetic corpus (regenerated, deterministic).
