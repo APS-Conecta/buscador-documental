@@ -63,14 +63,21 @@ run_worker() { $C --profile worker run --rm --no-deps -T -e BD_WORKER_SECRET="$S
 # The web server checks a worker's signature against the app config it cached up to 3 s earlier (OC\AppConfig::LOCAL_CACHE_TTL),
 # so it can still refuse a secret adopted that recently, and a refused pass leaves its job leased for 900 s (issue 144). The
 # probe signs a request for job 0, which holds no claim: 403 comes only after the signature verified, 401 before.
-PROBE='import client, os, sys
+PROBE='import client, os, requests, sys
 api = client.WorkerClient(os.environ["BD_BASE_URL"], os.environ["BD_WORKER_ID"], os.environ["BD_WORKER_SECRET"])
 path = client.PREFIX + "/files/0/meta"
-sys.exit(api.session.get(api.base + path, headers=api.headers("GET", path, 0, 0), allow_redirects=False, timeout=10).status_code != 403)'
+try:
+    answer = api.session.get(api.base + path, headers=api.headers("GET", path, 0, 0), allow_redirects=False, timeout=10).status_code
+except requests.RequestException as e:
+    answer = type(e).__name__
+print(answer)
+sys.exit(answer != 403)'
 PROBE_SECONDS=30
 DEADLINE=$((SECONDS + PROBE_SECONDS))
-until run_worker -c "$PROBE" >/dev/null 2>&1; do
-	[ "$SECONDS" -lt "$DEADLINE" ] || die "the worker channel did not accept the adopted secret within $PROBE_SECONDS s"
+# ANSWER holds the probe's last answer: the status code or a request error's class name, never the body, and none
+# when the probe container printed nothing.
+until ANSWER=$(run_worker -c "$PROBE" 2>/dev/null); do
+	[ "$SECONDS" -lt "$DEADLINE" ] || die "the worker channel did not accept the adopted secret within $PROBE_SECONDS s (last answer ${ANSWER:-none})"
 done
 ok "the worker channel accepts the adopted secret"
 PASSES=()
