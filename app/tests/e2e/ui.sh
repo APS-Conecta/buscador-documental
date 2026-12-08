@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # S6 phase 9: the real browser against the real stack. Playwright (pinned image) drives the search page, the administration view
-# and the Files tab: keyboard-only path, URL state, 360 px without horizontal scroll, reduced motion, high contrast, axe.
+# and the Files tab: keyboard-only path, URL state, 360 px without horizontal scroll, reduced motion, high contrast, axe; then
+# keeps the release shot (buscador-documental.png) in app/dist/ for release.yml.
 # Documents are placed with docker cp + files:scan and indexed by the worker, like the other live suites.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
