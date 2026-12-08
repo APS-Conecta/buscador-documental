@@ -1,0 +1,56 @@
+# Changelog
+
+All notable changes to `APS-Conecta/buscador-documental` are recorded here.
+
+Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/).
+Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.1] - 2026-12-08
+
+### Fixed
+
+- The page title «Buscador Documental» starts beside the navigation toggle (#142).
+- Opening or closing a result's details leaves the page in place: nothing shifts sideways (#141).
+- Date filters count Santiago calendar days (#73).
+- A search reports its list as capped whenever the list is incomplete (#76).
+- A search stores only files the live recheck allows before it counts them (#68).
+- A glossary alternative stands only for the words it expands (#79).
+- A statement timeout is recognised by its SQLSTATE, not by its English message text (#94).
+- Team members find files in a team folder granted to a Team (#78).
+- The exclusion tag `rag-excluded` is recognised in any letter case (#80).
+- Deleting the `rag-excluded` tag lifts every exclusion instead of stalling (#91).
+- A file under Nextcloud server-side encryption is skipped as `server_encrypted`, not as password-protected (#84).
+- ocrmypdf gets the page timeout as its tesseract limit (#74).
+- Each parser child gets a private TMPDIR, removed when the child ends (#71).
+- The parser's child extends the parse budget by its OCR'd pages (#72).
+- An answer over the supervisor's cap ends as `too_large`, not as `ocr_failed`, and is not retried (#83).
+- Section headings with word numerals and suffixes are recognised (#86).
+- A job given up for an old file version leaves the current version's state alone (#77).
+- OCR frees each page's scratch files before the next page (#70).
+- Permanent vector failures are recorded per generation (#82).
+- `occ buscador:profile refresh` builds the vector index concurrently, and the backfill job builds none (#90).
+- An outbox folder row is expanded only when its files can have changed (#81).
+- Claimed outbox rows are handed back without violating `outbox_pending_uq` (#87).
+- Every statement IndexDb runs stays on the primary when `dbreplica` is set (#75).
+- The claim cap, `ClaimGuard::overCap()`, follows the per-lane Throttle settings (#15).
+- The audit pseudonymizes users named `system` or `occ` and erases them on deletion (#88).
+- Restore stages the decrypted dump in memory only when the memory is there (#89).
+
+### Changed
+
+- The worker parses a PDF with pikepdf once per run, reads a plain PDF from its path without an in-memory copy,
+  and reads its header once (#16).
+- A JS test guards the browser bundle against node crypto imports (#40).
+- The e2e and canary output checks read each command's output to its end (#93).
+- Documentation and CI (#132, #140, #145, #146, #148): the README is the Spanish technical landing; each release
+  carries the app's screenshot `buscador-documental.png`, and each push to `main` replaces it on the newest published
+  release; the release workflow pins the shared workflow that reads gestion-aio's `apps.pub`; the install job's
+  indexing step waits for the adopted worker secret; the developer page draft counts 15 browser checks.
+
+### Security
+
+- Backup and restore pass no key material in process arguments, the keyed checksum's key included (#67).
+- The worker's jobbox opens work-volume entries only as regular files (#69).
+- The build dependency fast-uri is 3.1.9, which clears four Dependabot advisories against 3.1.8 (#39).
