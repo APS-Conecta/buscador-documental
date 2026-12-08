@@ -146,3 +146,16 @@ test('administration: health, progress, pause and resume; a non-administrator ge
 	const status = await a.page.request.get('/apps/buscador_documental/admin/overview', { headers: { 'OCS-APIRequest': 'true' } })
 	expect(status.status()).toBe(403)
 })
+
+// The release shot: tests/e2e/ui.sh keeps the file and release.yml attaches it to the release. It shows the three fixture
+// documents of ui_a in the Spanish interface at a fixed viewport, and is taken only once the page shows them.
+test('release shot: the search page with the fixture documents, in Spanish, at 1280 × 800', async () => {
+	const page = a.page
+	await page.setViewportSize({ width: 1280, height: 800 })
+	await search(page, 'hemoglobina')
+	await expect(page.locator('span[role=status]', { hasText: 'Mostrando 1–3 de 3 documentos' })).toBeVisible()
+	await expect(page.locator('li.bd-card')).toHaveCount(3)
+	expect(await page.locator('html').getAttribute('lang')).toMatch(/^es/)
+	await page.screenshot({ path: process.env.UI_SHOT, animations: 'disabled' })
+	await page.setViewportSize({ width: 1280, height: 720 })
+})

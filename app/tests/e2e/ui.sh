@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # S6 phase 9: the real browser against the real stack. Playwright (pinned image) drives the search page, the administration view
-# and the Files tab: keyboard-only path, URL state, 360 px without horizontal scroll, reduced motion, high contrast, axe.
+# and the Files tab: keyboard-only path, URL state, 360 px without horizontal scroll, reduced motion, high contrast, axe; then
+# keeps the release shot (buscador-documental.png) in app/dist/ for release.yml.
 # Documents are placed with docker cp + files:scan and indexed by the worker, like the other live suites.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
@@ -9,6 +10,7 @@ OCC="$C exec -T --user www-data nextcloud php occ"
 PSQL="$C exec -T db psql -U postgres -d nextcloud -tAq"
 SECRET=bd-s1-toy-secret-0123456789abcdef0123
 PLAYWRIGHT=mcr.microsoft.com/playwright:v1.56.1-noble@sha256:f1e7e01021efd65dd1a2c56064be399f3e4de00fd021ac561325f2bfbb2b837a
+SHOT=buscador-documental.png # the release asset: the browser checks write it, release.yml attaches it
 PASS=0
 ok() { PASS=$((PASS + 1)); echo "  ok - $*"; }
 die() { echo "  FAIL - $*" >&2; exit 1; }
@@ -55,8 +57,16 @@ FID=$($PSQL -c "select f.fileid from oc_filecache f join oc_storages s on s.nume
 
 BASE=http://127.0.0.1:8191
 rm -rf "$TMP/pw"; mkdir -p "$TMP/pw"; cp app/tests/ui/*.json app/tests/ui/*.mjs "$TMP/pw/"
-docker run --rm --network host --user root -e BASE="$BASE" -e UI_WORD="$WORD" -e UI_FILE_URL="/apps/files/files/$FID?dir=/Docs&opendetails=true" \
+docker run --rm --network host --user root -e BASE="$BASE" -e UI_WORD="$WORD" -e UI_FILE_URL="/apps/files/files/$FID?dir=/Docs&opendetails=true" -e UI_SHOT="/work/$SHOT" \
 	-v "$TMP/pw":/work -w /work "$PLAYWRIGHT" sh -c 'npm install --no-audit --no-fund --silent && npx playwright test' \
 	|| die "the browser checks failed"
 ok "browser checks passed"
+[ -f "$TMP/pw/$SHOT" ] || die "the browser checks wrote no release shot $SHOT"
+python3 - "$TMP/pw/$SHOT" <<'PY' || die "the release shot $SHOT is not a 1280 x 800 PNG"
+import struct, sys
+head = open(sys.argv[1], "rb").read(24)
+sys.exit(0 if head[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", head[16:24]) == (1280, 800) else 1)
+PY
+mkdir -p app/dist && cp "$TMP/pw/$SHOT" "app/dist/$SHOT"
+ok "the release shot app/dist/$SHOT is a 1280 x 800 PNG"
 echo "ui OK ($PASS checks)"
