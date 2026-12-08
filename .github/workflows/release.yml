@@ -1,7 +1,7 @@
 # The app release caller (issue 43): the shared workflow of APS-Conecta/.github builds and packs the app on
 # every pull request, and on a v* tag signs and publishes it inside this repo's protected `release` environment.
 # Pinned by commit SHA, as the shared workflow requires; bump only after reviewing the change. Once a v* tag is published,
-# the shot job attaches the app's Spanish screenshot, buscador-documental.png, from the browser checks (tests/e2e/ui.sh).
+# the shot job attaches the app's Spanish screenshot, buscador-documental.png, from the browser checks (app/tests/e2e/ui.sh).
 name: release
 
 on:
@@ -37,6 +37,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
       - run: make -C app test-e2e-ui
       - name: Attach it to the release
         env:
