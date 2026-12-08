@@ -4,7 +4,7 @@
     <name>Buscador Documental</name>
     <summary>Búsqueda de texto completo en los documentos de la organización, con OCR y respeto estricto de permisos</summary>
     <description><![CDATA[Indexa los documentos que el personal puede leer y los encuentra por su contenido, incluidos los PDF escaneados. Cada resultado se vuelve a verificar contra los permisos vigentes de Nextcloud antes de mostrarse.]]></description>
-    <version>0.1.0</version>
+    <version>0.1.1</version>
     <licence>AGPL-3.0-or-later</licence>
     <author>Daniel Espinoza</author>
     <namespace>BuscadorDocumental</namespace>
