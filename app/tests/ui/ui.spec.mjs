@@ -94,24 +94,26 @@ async function recordSidewaysScrolls(page) {
 	})
 }
 
+const navigation = (page) => page.getByRole('navigation', { name: 'Buscador Documental' })
+
 // Nothing has been scrolled sideways, and the navigation and the page title lie inside the viewport.
 async function expectNothingShifted(page, width) {
 	expect(await page.evaluate(() => window.bdShifted())).toEqual([])
-	for (const el of [page.getByRole('navigation', { name: 'Buscador Documental' }), page.getByRole('heading', { level: 1, name: 'Buscador Documental' })]) {
+	for (const el of [navigation(page), page.getByRole('heading', { level: 1, name: 'Buscador Documental' })]) {
 		const box = await el.boundingBox()
 		expect(box.x).toBeGreaterThanOrEqual(0)
 		expect(box.x + box.width).toBeLessThanOrEqual(width)
 	}
 }
 
-// #138: opening a result's details at a desktop width leaves the navigation and the content in place. Every way into
-// the details (a click, the keyboard, another result while they are open) and out of them (the close button, a scope
-// that drops the document) is driven, and the page is checked after each.
+// #138: opening a result's details at a desktop width leaves the navigation and the content in place. The test opens
+// them by a click, by Enter and by picking another result while they are open, closes them with the close button and
+// with a scope that drops the document, and checks the page after each step.
 for (const [width, height] of [[1280, 800], [1440, 900], [1600, 900]]) {
 	test(`${width} px wide: opening and closing a result's details shifts nothing sideways`, async () => {
 		const page = a.page
 		await page.setViewportSize({ width, height })
-		await search(page, 'hemoglobina')
+		await search(page, WORD)
 		await recordSidewaysScrolls(page)
 		const links = page.locator('li.bd-card h2 a')
 		const [first, second] = [(await links.nth(0).textContent()).trim(), (await links.nth(1).textContent()).trim()]
@@ -134,7 +136,7 @@ for (const [width, height] of [[1280, 800], [1440, 900], [1600, 900]]) {
 		await detailsSettled(page, first, true)
 		await expectNothingShifted(page, width)
 
-		await page.getByRole('navigation', { name: 'Buscador Documental' }).getByText('Compartidos conmigo').click()
+		await navigation(page).getByText('Compartidos conmigo').click()
 		await expect(page.getByText('Sin resultados')).toBeVisible({ timeout: 20000 })
 		await expect(page.locator('.app-sidebar')).toHaveCount(0)
 		await expectNothingShifted(page, width)
