@@ -26,7 +26,7 @@ buscador/               plan, criterios de aceptación, arquitectura, seguridad,
 db/                     roles y extensiones de PostgreSQL de la pila de pruebas
 docs/                   guías para agentes
 spikes/                 arneses de medición y resultados de las etapas S0 a S7
-tools/                  respaldo, restauración y constructor del diccionario de siglas
+tools/                  respaldo, restauración, constructor del diccionario de siglas y subida de la captura a la versión
 worker/                 proceso de lectura en Python: extracción, reconocimiento de texto, fragmentos y vectores
 AGENTS.md               reglas de trabajo para agentes, en inglés
 CLAUDE.md               remite a AGENTS.md
@@ -93,7 +93,7 @@ La activación crea el esquema `aps_search` y la etiqueta `rag-excluded`. El sec
    git push origin v0.2.0
    ```
 
-4. Aprobar la ejecución que espera en el entorno `release`. `.github/workflows/release.yml` comprueba que la etiqueta sea `v` más la versión de `info.xml`, firma `SHA256SUMS` y publica `buscador_documental.tar.gz`, `info.xml`, `SHA256SUMS` y `SHA256SUMS.minisig`. Después, su trabajo `shot` corre las pruebas de navegador y adjunta la captura `buscador-documental.png` a la versión.
+4. Aprobar la ejecución que espera en el entorno `release`. `.github/workflows/release.yml` comprueba que la etiqueta sea `v` más la versión de `info.xml`, firma `SHA256SUMS` y publica `buscador_documental.tar.gz`, `info.xml`, `SHA256SUMS` y `SHA256SUMS.minisig`. Después, su trabajo `shot` corre las pruebas de navegador y adjunta la captura `buscador-documental.png` a la versión. Cada vez que un cambio llega a `main`, el mismo trabajo reemplaza esa captura en la versión publicada más reciente que no sea preliminar, sin crear etiquetas ni versiones.
 
 ## Documentación
 
