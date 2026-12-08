@@ -2,11 +2,13 @@
 # every pull request, and on a v* tag signs and publishes it inside this repo's protected `release` environment.
 # Pinned by commit SHA, as the shared workflow requires; bump only after reviewing the change. Once a v* tag is published,
 # the shot job attaches the app's Spanish screenshot, buscador-documental.png, from the browser checks (app/tests/e2e/ui.sh).
+# Each push to main runs the shot job alone, which replaces that file on the newest published release (tools/attach_screenshot.sh).
 name: release
 
 on:
   pull_request:
   push:
+    branches: [main]
     tags: ["v*"]
 
 permissions:
@@ -14,6 +16,8 @@ permissions:
 
 jobs:
   release:
+    # On a push to main the shared workflow does not run: its build job would build and pack the app there too.
+    if: github.ref != 'refs/heads/main'
     uses: APS-Conecta/.github/.github/workflows/app-release.yml@064711df8c14749c1de0be7f4975cf737103eed9 # 2026-11-10
     permissions:
       contents: write
@@ -30,7 +34,12 @@ jobs:
   shot:
     name: The release carries the app's screenshot from the browser checks
     needs: release
-    if: github.ref_type == 'tag'
+    # A v* tag waits for the release job to publish its version; a push to main runs with that job skipped.
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || (github.ref_type == 'tag' && needs.release.result == 'success')) }}
+    # A newer push to main cancels the older shot job, so an older screenshot never replaces a newer one.
+    concurrency:
+      group: shot-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:

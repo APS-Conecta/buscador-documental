@@ -22,7 +22,8 @@ LEGAL ?= /root/aps-conecta/Databases/Legal
 test-laws: image
 	docker run --rm -v "$(CURDIR)":/w:ro -v "$(LEGAL)":/legal:ro -w /w -e BD_LEGAL_DIR=/legal -e PYTHONDONTWRITEBYTECODE=1 $(IMG) python3 -m pytest -q -p no:cacheprovider tests/test_chunk.py -k real_laws
 
-# The glossary builder (tools/build_glossary.py) and its fixture, run in the worker image like the other Python tests.
+# The tools' tests (tools/tests/): the glossary builder (tools/build_glossary.py) with its fixture, and the screenshot upload
+# (tools/attach_screenshot.sh) against a stand-in gh, run in the worker image like the other Python tests.
 test-glossary: image
 	docker run --rm -v "$(CURDIR)/../tools":/t:ro -w /t -e PYTHONPATH=/t -e PYTHONDONTWRITEBYTECODE=1 $(IMG) python3 -m pytest -q -p no:cacheprovider tests
 
