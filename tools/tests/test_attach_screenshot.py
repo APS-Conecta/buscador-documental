@@ -8,6 +8,7 @@ import sys
 SCRIPT = pathlib.Path(__file__).parent.parent / "attach_screenshot.sh"
 SCREENSHOT = "app/dist/buscador-documental.png"
 REPO = "APS-Conecta/buscador-documental"
+UPLOAD = ["release", "upload"]
 
 # A stand-in for the gh CLI: it logs each call as a JSON line and answers `release list` from FAKE_GH_RELEASES
 # (newest first) with gh's own filters. Any other command fails, so a call the script must not make cannot pass.
@@ -42,7 +43,7 @@ RELEASES = [release("v0.3.0-rc.1", pre=True), release("v0.2.1", draft=True), rel
 
 
 def upload(tag):
-    return ["release", "upload", tag, SCREENSHOT, "--repo", REPO, "--clobber"]
+    return [*UPLOAD, tag, SCREENSHOT, "--repo", REPO, "--clobber"]
 
 
 def attach(tmp_path, releases, ref_type, ref_name):
@@ -69,7 +70,7 @@ def attach(tmp_path, releases, ref_type, ref_name):
 def test_a_push_to_main_replaces_the_screenshot_on_the_newest_published_release(tmp_path):
     run, calls = attach(tmp_path, RELEASES, "branch", "main")
     assert run.returncode == 0, run.stderr
-    assert [c[:2] for c in calls] == [["release", "list"], ["release", "upload"]]  # creates no tag and no release
+    assert [c[:2] for c in calls] == [["release", "list"], UPLOAD]  # creates no tag and no release
     assert calls[1] == upload("v0.2.0")
     assert "release v0.2.0" in run.stdout
 
@@ -83,6 +84,6 @@ def test_a_v_tag_replaces_the_screenshot_on_its_own_release(tmp_path):
 
 def test_a_push_to_main_with_no_published_release_uploads_nothing(tmp_path):
     run, calls = attach(tmp_path, [release("v0.2.1", draft=True), release("v0.3.0-rc.1", pre=True)], "branch", "main")
-    assert run.returncode != 0
-    assert [c for c in calls if c[:2] == ["release", "upload"]] == []
-    assert "No published release" in run.stderr
+    assert run.returncode == 1
+    assert [c for c in calls if c[:2] == UPLOAD] == []
+    assert run.stderr == f"No published release to attach {SCREENSHOT} to.\n"
