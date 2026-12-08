@@ -60,13 +60,57 @@ test('the URL keeps the search: reload and back work', async () => {
 	await expect(page.getByLabel('Propiedad')).toHaveValue('')
 })
 
-test('360 px wide: no horizontal scroll on the search page, with a result open', async () => {
+const pageTitle = (page) => page.getByRole('heading', { level: 1, name: 'Buscador Documental' })
+// The button that opens and closes the navigation; NcAppNavigation draws it over the top start corner of the content.
+const navigationToggle = (page) => page.locator('button[aria-controls="app-navigation-vue"]')
+
+// The parts of the page title (the heading's box, the box of its first letter) that the navigation toggle's box overlaps.
+async function titleUnderToggle(page) {
+	const toggle = await navigationToggle(page).boundingBox()
+	const parts = {
+		title: await pageTitle(page).boundingBox(),
+		'first letter': await pageTitle(page).evaluate((h) => {
+			const r = document.createRange()
+			r.setStart(h.firstChild, 0)
+			r.setEnd(h.firstChild, 1)
+			return r.getBoundingClientRect().toJSON()
+		}),
+	}
+	const overlaps = (b) => b.x < toggle.x + toggle.width && toggle.x < b.x + b.width && b.y < toggle.y + toggle.height && toggle.y < b.y + b.height
+	return Object.entries(parts).filter(([, b]) => overlaps(b))
+		.map(([name, b]) => `${name} at x ${Math.round(b.x)}, toggle at x ${Math.round(toggle.x)}–${Math.round(toggle.x + toggle.width)}`)
+}
+
+// The page title starts beside the navigation toggle, not under it, once the toggle reads the navigation as expanded or
+// not and has stopped moving (a trial click waits for that).
+async function expectTitleBesideToggle(page, expanded) {
+	await expect(navigationToggle(page)).toHaveAttribute('aria-expanded', expanded)
+	await navigationToggle(page).click({ trial: true })
+	await expect.poll(() => titleUnderToggle(page), { message: `navigation expanded: ${expanded}` }).toEqual([])
+}
+
+test('360 px wide: the page title starts beside the navigation toggle, and no horizontal scroll on the search page, with a result open', async () => {
 	const page = a.page
 	await page.setViewportSize({ width: 360, height: 740 })
 	await search(page, WORD)
+	await expectTitleBesideToggle(page, 'false')
 	await page.locator('li.bd-card h2 a').first().click()
 	const [scrollW, clientW] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth])
 	expect(scrollW).toBeLessThanOrEqual(clientW)
+	await page.setViewportSize({ width: 1280, height: 720 })
+})
+
+// #139: at 1280 px the page title starts beside the navigation toggle with the navigation open on load, closed by the
+// toggle and opened by it again.
+test('1280 px wide: the navigation toggle covers no part of the page title', async () => {
+	const page = a.page
+	await page.setViewportSize({ width: 1280, height: 800 })
+	await search(page, WORD)
+	await expectTitleBesideToggle(page, 'true')
+	await navigationToggle(page).click()
+	await expectTitleBesideToggle(page, 'false')
+	await navigationToggle(page).click()
+	await expectTitleBesideToggle(page, 'true')
 	await page.setViewportSize({ width: 1280, height: 720 })
 })
 
@@ -99,7 +143,7 @@ const navigation = (page) => page.getByRole('navigation', { name: 'Buscador Docu
 // Nothing has been scrolled sideways, and the navigation and the page title lie inside the viewport.
 async function expectNothingShifted(page, width) {
 	expect(await page.evaluate(() => window.bdShifted())).toEqual([])
-	for (const el of [navigation(page), page.getByRole('heading', { level: 1, name: 'Buscador Documental' })]) {
+	for (const el of [navigation(page), pageTitle(page)]) {
 		const box = await el.boundingBox()
 		expect(box.x).toBeGreaterThanOrEqual(0)
 		expect(box.x + box.width).toBeLessThanOrEqual(width)

@@ -277,7 +277,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .bd-main { padding: 20px 24px; max-width: 1100px; }
-h1 { font-family: var(--font-face-title, inherit); font-size: 24px; margin: 0 0 14px; }
+/* NcAppNavigation draws its toggle over the top start corner of the content (issue 139): the title starts beside it */
+h1 { font-family: var(--font-face-title, inherit); font-size: 24px; margin: 0 0 14px; margin-inline-start: var(--default-clickable-area); }
 .bd-search { display: flex; gap: 8px; flex-wrap: wrap; }
 .bd-search input[type="search"] { flex: 1 1 240px; min-height: var(--default-clickable-area); padding: 0 16px; border: 2px solid var(--color-border-maxcontrast); border-radius: var(--border-radius-large); }
 .bd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
