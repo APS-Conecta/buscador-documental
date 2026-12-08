@@ -70,6 +70,80 @@ test('360 px wide: no horizontal scroll on the search page, with a result open',
 	await page.setViewportSize({ width: 1280, height: 720 })
 })
 
+// The details have settled once the sidebar shows this title, its opening animation has ended and, when asked, the focus
+// is inside it.
+async function detailsSettled(page, title, focusInside) {
+	await expect.poll(() => page.evaluate(([t, f]) => {
+		const side = document.querySelector('.app-sidebar')
+		return Boolean(side && !/-enter-/.test(side.className) && side.querySelector('h2')?.textContent.includes(t)
+			&& (!f || side.contains(document.activeElement)))
+	}, [title, focusInside])).toBe(true)
+}
+
+// From here on, every sideways scroll of any element is recorded (scroll events reach a capturing listener on document),
+// so a shift that lasts only while the sidebar slides in is caught too; bdShifted() also lists the elements scrolled now.
+async function recordSidewaysScrolls(page) {
+	await page.evaluate(() => {
+		const label = (el) => `${el.id || el.tagName}: ${el.scrollLeft}`
+		const seen = []
+		document.addEventListener('scroll', (e) => {
+			const el = e.target === document ? document.scrollingElement : e.target
+			if (el.scrollLeft > 0) seen.push(label(el))
+		}, true)
+		window.bdShifted = () => [...seen, ...[...document.querySelectorAll('*')].filter((el) => el.scrollLeft > 0).map(label)]
+	})
+}
+
+const navigation = (page) => page.getByRole('navigation', { name: 'Buscador Documental' })
+
+// Nothing has been scrolled sideways, and the navigation and the page title lie inside the viewport.
+async function expectNothingShifted(page, width) {
+	expect(await page.evaluate(() => window.bdShifted())).toEqual([])
+	for (const el of [navigation(page), page.getByRole('heading', { level: 1, name: 'Buscador Documental' })]) {
+		const box = await el.boundingBox()
+		expect(box.x).toBeGreaterThanOrEqual(0)
+		expect(box.x + box.width).toBeLessThanOrEqual(width)
+	}
+}
+
+// #138: opening a result's details at a desktop width leaves the navigation and the content in place. The test opens
+// them by a click, by Enter and by picking another result while they are open, closes them with the close button and
+// with a scope that drops the document, and checks the page after each step.
+for (const [width, height] of [[1280, 800], [1440, 900], [1600, 900]]) {
+	test(`${width} px wide: opening and closing a result's details shifts nothing sideways`, async () => {
+		const page = a.page
+		await page.setViewportSize({ width, height })
+		await search(page, WORD)
+		await recordSidewaysScrolls(page)
+		const links = page.locator('li.bd-card h2 a')
+		const [first, second] = [(await links.nth(0).textContent()).trim(), (await links.nth(1).textContent()).trim()]
+
+		await links.nth(0).click()
+		await detailsSettled(page, first, true)
+		await expectNothingShifted(page, width)
+
+		await links.nth(1).click()
+		await detailsSettled(page, second, false)
+		await expectNothingShifted(page, width)
+
+		await page.locator('.app-sidebar__close').click()
+		await expect(page.locator('.app-sidebar')).toHaveCount(0)
+		await expect(links.nth(1)).toBeFocused()
+		await expectNothingShifted(page, width)
+
+		await links.nth(0).focus()
+		await page.keyboard.press('Enter')
+		await detailsSettled(page, first, true)
+		await expectNothingShifted(page, width)
+
+		await navigation(page).getByText('Compartidos conmigo').click()
+		await expect(page.getByText('Sin resultados')).toBeVisible({ timeout: 20000 })
+		await expect(page.locator('.app-sidebar')).toHaveCount(0)
+		await expectNothingShifted(page, width)
+		await page.setViewportSize({ width: 1280, height: 720 })
+	})
+}
+
 test('reduced motion stops the loading animation', async () => {
 	const page = a.page
 	await page.emulateMedia({ reducedMotion: 'reduce' })

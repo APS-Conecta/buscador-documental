@@ -167,10 +167,10 @@ function push() {
 	}
 }
 
+// NcAppSidebar moves the focus to its header once it has slid in; a focus moved earlier would scroll the page sideways (issue 138).
 function select(hit) {
 	opener = document.activeElement
 	selected.value = hit
-	nextTick(() => document.querySelector('.app-sidebar button, .app-sidebar a')?.focus())
 }
 
 function closeDetails() {
