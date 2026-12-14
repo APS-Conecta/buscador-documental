@@ -28,7 +28,7 @@ describe('SearchApp states', () => {
 	it('starts idle without calling the server when there is no query', async () => {
 		const w = await open()
 		expect(api.search).not.toHaveBeenCalled()
-		expect(w.text()).toContain('Escriba palabras o una pregunta')
+		expect(w.text()).toContain('Escribe palabras o una pregunta')
 		w.unmount()
 	})
 
@@ -60,7 +60,7 @@ describe('SearchApp states', () => {
 		const w = await open('?q=x')
 		const alert = w.find('[role="alert"]')
 		expect(alert.exists()).toBe(true)
-		expect(alert.text()).toContain('Sus archivos están a salvo')
+		expect(alert.text()).toContain('Tus archivos están a salvo. Inténtalo de nuevo en unos minutos.')
 		w.unmount()
 	})
 
@@ -85,7 +85,7 @@ describe('SearchApp states', () => {
 	it('reports rate limiting with a countdown', async () => {
 		api.search.mockResolvedValue({ status: 'rate_limited', retryAfter: 12 })
 		const w = await open('?q=x')
-		expect(w.text()).toContain('Espere 12 s')
+		expect(w.text()).toContain('Espera 12 s')
 		expect(w.find('[role="alert"]').exists()).toBe(true)
 		w.unmount()
 	})
@@ -172,7 +172,7 @@ describe('SearchApp interaction', () => {
 		slow(ok([hit(1)]))
 		await flushPromises()
 		expect(w.findAll('li.bd-card')).toHaveLength(0)
-		expect(w.text()).toContain('Escriba palabras o una pregunta')
+		expect(w.text()).toContain('Escribe palabras o una pregunta')
 		w.unmount()
 	})
 
