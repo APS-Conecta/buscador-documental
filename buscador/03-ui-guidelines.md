@@ -79,6 +79,6 @@ Short sentences; verbs first ("Pruebe con menos palabras"); say what happened, t
 
 ## Mockup workflow (gate before UI code)
 1. Update `mockup/index.html` for the slice (states, copy, new surfaces).
-2. `/bd-mockup` runs `bd-ux-auditor` (a11y, states, copy vs glossary, 360 px) and writes a review artifact.
+2. A UX audit checks it: a11y, states, copy vs glossary, 360 px.
 3. Human design-review gate: the user accepts or adjusts the mockup. Only then may S4 (mode UI) and S6 (UI) start implementation.
 4. After accepting, the mockup is frozen as `mockup/v1/` and linked from the site docs; later changes require a new review.

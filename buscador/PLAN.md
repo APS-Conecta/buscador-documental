@@ -2,15 +2,15 @@
 
 Source of truth for slices. Requirements and evidence live in `acceptance.md`. Architecture in `01-architecture.md`, performance in `02-performance.md`, UI in `03-ui-guidelines.md` + `mockup/`, security in `04-security-privacy.md`, decisions in `adr/`.
 "Acceptance" lists the ids a slice must satisfy or measure; `acceptance.md` has the owning slice per id. A-DOC-1 applies to every slice.
-Every slice follows the workflow in `.claude/CLAUDE.md` (fresh context per step, artifacts in `.rpiv/artifacts/`) and has a docs exit item (`/bd-docs`).
+Every slice has a docs exit item.
 
 ## Order
 `P7 S3 compose harness (S0 consumes it and only adds corpus + measurements)` → **U0 mockup** (parallel with S0) → **S0** → **S1** → (**S2** ‖ **S3**) → **S4** → **S5** → **S6** → **S7**.
-Hard gates: U0 human design-review before S4 mode UI and S6; S3 legal gate before any real-data install; S0 engine ADR before S1 schema is frozen.
+Hard gates: U0 human design-review before S4 mode UI and S6; S3 legal gate, which the owner deferred (A-SEC-7 in `acceptance.md`); S0 engine ADR before S1 schema is frozen.
 
 ## Slices
 ### U0. UI mockup (path: design-review only)
-Entry: `03-ui-guidelines.md`. Work: refine `mockup/index.html` (all states, 360 px, microcopy from glossary); run `bd-ux-auditor`. Exit: user accepts the mockup (design-review gate); frozen as `mockup/v1/`. Acceptance: A-UX-1..3. Docs: copy for the user page.
+Entry: `03-ui-guidelines.md`. Work: refine `mockup/index.html` (all states, 360 px, microcopy from glossary); run a UX audit. Exit: user accepts the mockup (design-review gate); frozen as `mockup/v1/`. Acceptance: A-UX-1..3. Docs: copy for the user page.
 
 ### S0. Harness and measurements (path: full)
 Nature: a **throwaway-schema spike**, not the final code. Numbers are two-stage: S0 gives indicative values (Zipf-distributed Spanish terms incl. head terms, random vectors for latency, a public Spanish corpus for recall); S4 and S7 re-measure with the real chunker/embedder and the 1M-equivalent load. Work: compose job (NC 34 + Postgres + pgvector >= 0.8 + worker + tesseract; generated users/groups/groupfolder ACLs, no committed dumps); synthetic Spanish corpus generator (native, scanned, photographed, mixed, fake text layer); 200-query retrieval gold set (single-user and 200-group-admin cases); measure everything in `02-performance.md`; fill `capacity-sheet.md`. Exit: ADR-0001 confirmed or trigger fired; thresholds `[M0]` written as numbers in `acceptance.md`; caps set. Acceptance: A-PERF-3, A-PERF-4; indicative A-PERF-1, A-QUAL-3. Docs: dev page (how to run the harness).
@@ -41,4 +41,4 @@ Work: STRIDE review (worker channel, DB role); failure-mode tests (`01-architect
 |---|---|
 | full | discover → research → design → design-review (human) → plan → implement → validate → review → docs → commit |
 | blueprint | research → blueprint → implement → validate → review → docs → commit |
-| UI (U0) | `/bd-mockup` → ux-audit → design-review (human) |
+| UI (U0) | mockup → ux-audit → design-review (human) |

@@ -23,20 +23,9 @@ These shared rules are written once in APS-Conecta/.github. The rules of this re
 
 ## This repo
 
-# AGENTS.md — buscador-documental
-
-## Agent skills
-
-### Issue tracker
-
-GitHub Issues on `APS-Conecta/buscador-documental`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Canonical vocabulary, unmodified: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`,
-`wontfix`. All five exist on the repo. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context: `CONTEXT.md` for the vocabulary and `docs/adr/` for the decisions, both created lazily as
-terms and decisions get resolved. See `docs/agents/domain.md`.
+- Gate: every job of `.github/workflows/` that runs on a pull request; its steps are the commands.
+- Local stacks run only in Docker, as `bd-` compose projects bound only to 127.0.0.1; stop or clean only the ones you started, and never kill a process by pattern.
+- Generated: `app/lib/Search/glossary.json`, by `tools/build_glossary.py` from `buscador/data/aps-glosario-chile.md`.
+- ADRs go in `buscador/adr/`, in English and MADR form: `# ADR-NNNN — Title`, then Status, Affects, Context, Decision, Consequences.
+- No interface with a single implementation.
+- Every push or PR of this repo, and every PR to APS-Conecta/documentation for it, waits for the owner's approval: ask, with no default answer.
