@@ -6,7 +6,7 @@ Every slice has a docs exit item.
 
 ## Order
 `P7 S3 compose harness (S0 consumes it and only adds corpus + measurements)` → **U0 mockup** (parallel with S0) → **S0** → **S1** → (**S2** ‖ **S3**) → **S4** → **S5** → **S6** → **S7**.
-Hard gates: U0 human design-review before S4 mode UI and S6; S3 legal gate, which the owner deferred (A-SEC-7 in `acceptance.md`); S0 engine ADR before S1 schema is frozen.
+Hard gates: U0 human design-review before S4 mode UI and S6; S3 legal gate before any real-data install; S0 engine ADR before S1 schema is frozen.
 
 ## Slices
 ### U0. UI mockup (path: design-review only)

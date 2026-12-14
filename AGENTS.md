@@ -26,6 +26,6 @@ These shared rules are written once in APS-Conecta/.github. The rules of this re
 - Gate: every job of `.github/workflows/` that runs on a pull request; its steps are the commands.
 - Local stacks run only in Docker, as `bd-` compose projects bound only to 127.0.0.1; stop or clean only the ones you started, and never kill a process by pattern.
 - Generated: `app/lib/Search/glossary.json`, by `tools/build_glossary.py` from `buscador/data/aps-glosario-chile.md`.
-- ADRs go in `buscador/adr/`, in English and MADR form: `# ADR-NNNN — Title`, then Status, Affects, Context, Decision, Consequences.
+- ADRs go in `buscador/adr/`, in English, in this form: `# ADR-NNNN — Title`, then Status, Affects, Context, Decision, Consequences.
 - No interface with a single implementation.
 - Every push or PR of this repo, and every PR to APS-Conecta/documentation for it, waits for the owner's approval: ask, with no default answer.
