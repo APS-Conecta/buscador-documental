@@ -1,6 +1,6 @@
 # 00. Scope: Buscador Documental v3
 
-Status: draft v3 (2026-10-15). Supersedes `P3-buscador-documental.md` and the search parts of `P3-document-intelligence-core.md`. Language of this file: English (engineering). User-facing text is Spanish and lives in `docs-site/`.
+Status: draft v3 (2026-10-15). Supersedes `P3-buscador-documental.md` and the search parts of `P3-document-intelligence-core.md`. Language of this file: English (engineering). User-facing text is Spanish; the site pages live in APS-Conecta/documentation.
 
 ## Goal
 Every user finds, by keywords or by meaning, any document they may read in Nextcloud, including scanned and photographed ones, in a Spanish interface, on hardware that differs per clinic.

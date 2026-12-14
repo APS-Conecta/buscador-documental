@@ -18,18 +18,15 @@ Buscador Documental: busca por palabras o por significado, incluidos escaneos y 
 ## Estructura
 
 ```text
-.claude/                comandos del flujo de trabajo por etapas y agentes revisores
 .github/                flujos de CI y de publicación de versiones
-.rpiv/                  artefactos de las etapas: investigación, diseño, plan, validación y revisión
 app/                    aplicación de Nextcloud: servidor en PHP, interfaz en Vue y pruebas
-buscador/               plan, criterios de aceptación, arquitectura, seguridad, ADR y borradores del sitio
+buscador/               plan, criterios de aceptación, arquitectura, seguridad y ADR
 db/                     roles y extensiones de PostgreSQL de la pila de pruebas
 docs/                   guías para agentes
 spikes/                 arneses de medición y resultados de las etapas S0 a S7
 tools/                  respaldo, restauración, constructor del diccionario de siglas y subida de la captura a la versión
 worker/                 proceso de lectura en Python: extracción, reconocimiento de texto, fragmentos y vectores
 AGENTS.md               reglas de trabajo para agentes, en inglés
-CLAUDE.md               remite a AGENTS.md
 LICENSE                 texto de la licencia AGPL-3.0
 THIRD-PARTY-NOTICES.md  componentes de terceros y sus licencias
 compose.install.yaml    pila bd-install: instala el paquete de la versión en un Nextcloud limpio
