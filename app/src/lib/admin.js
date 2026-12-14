@@ -19,7 +19,7 @@ export const REASON_PHRASES = {
 	unsupported: 'su formato no es admitido',
 	ocr_failed: 'no se pudo reconocer su texto',
 	timeout: 'tardó demasiado en leerse',
-	internal: 'falló la lectura; puede pedir que se vuelva a leer',
+	internal: 'falló la lectura; puedes pedir que se vuelva a leer',
 	unsafe: 'parece peligroso',
 	server_encrypted: 'está cifrado en el servidor',
 }

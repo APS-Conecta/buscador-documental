@@ -76,7 +76,7 @@ class Searcher {
 				}
 				$snap = $this->snapshots->load($token['qid'], $uid);
 				if ($snap === null) {
-					return $this->empty('cursor_expired', 'La búsqueda caducó. Vuelva a buscar.');
+					return $this->empty('cursor_expired', 'La búsqueda caducó. Vuelve a buscar.');
 				}
 				$qid = $token['qid'];
 				$start = $token['pos'];
@@ -101,7 +101,7 @@ class Searcher {
 			return $this->empty('unavailable', 'La búsqueda no está disponible en este momento.');
 		} catch (Throwable $e) {
 			if (IndexDb::timedOut($e)) {
-				return $this->empty('too_many', 'Demasiados resultados: acote la búsqueda con más términos.');
+				return $this->empty('too_many', 'Demasiados resultados: acota la búsqueda con más términos.');
 			}
 			$this->logger->error('buscador_documental: search failed (' . get_class($e) . ')');
 			return $this->empty('unavailable', 'La búsqueda no está disponible en este momento.');

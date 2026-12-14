@@ -1,6 +1,6 @@
 # 03. UI guidelines
 
-Status: draft v3. Visual reference: `mockup/index.html` (open in a browser; the top bar switches view and state). The mockup is the source for layout and microcopy; this file is the source for rules. UI strings are Spanish literals (org practice, no `t()` catalogue unless P2 ADR changes it), usted/impersonal, using `glosario.yml` terms.
+Status: draft v3. Visual reference: `mockup/index.html` (open in a browser; the top bar switches view and state). The mockup is the source for layout; this file is the source for rules. UI strings are Spanish literals (org practice, no `t()` catalogue unless P2 ADR changes it), in «tú» (es-CL), using `glosario.yml` terms.
 
 ## APS Conecta theme (mandatory)
 Source: documentation `desarrollo/tema.md` and `gestion/themes/apsconecta/core/css/server.css`. The product never hard-codes colours: it uses Nextcloud variables, which the theme maps to the palette below. The mockup declares the same values only because it runs outside Nextcloud.
@@ -43,7 +43,7 @@ Use `NcButton` variants only. **Primary:** "Buscar" (search form), "Abrir en la 
 - **Pager:** "Anterior", numbered pages (first, last, current ±1, ellipsis), "Siguiente". Summary line "Mostrando 26–50 de 87 documentos" (`aria-live="polite"`). Changing size, order or any filter returns to page 1.
 - **Order ("Ordenar por"):** Relevancia (default with a query), Más recientes, Más antiguos, Nombre (A-Z), Nombre (Z-A). Without a query the default is Más recientes.
 - **Filters:** Tipo (PDF, Documentos, Planillas, Imágenes), Carpeta / carpeta de equipo, Modificado (cualquier fecha, última semana, último mes, último año, rango), Propiedad (Todos, Mis archivos, Compartidos conmigo), "Solo con lectura incierta". The navigation scopes set Propiedad and the low-confidence filter; "Quitar filtros" resets everything.
-- **Depth cap:** at most the first 100 readable matches (`LISTED`, ADR-0010 amendment) are paged. When the list is incomplete (the `LISTED` bound, or, counted before the recheck, the 1 000 `CAP` or a full keyword candidate window in Exacta) the page says "Puede haber más documentos de los que se muestran; afine su búsqueda" and the total is shown as a lower bound ("más de …"); otherwise it is exact.
+- **Depth cap:** at most the first 100 readable matches (`LISTED`, ADR-0010 amendment) are paged. When the list is incomplete (the `LISTED` bound, or, counted before the recheck, the 1 000 `CAP` or a full keyword candidate window in Exacta) the page says "Puede haber más documentos de los que se muestran; afina tu búsqueda" and the total is shown as a lower bound ("más de …"); otherwise it is exact.
 - **Selection:** clicking a card (or its title) selects it and opens the sidebar; "Abrir en la página N" opens the file.
 
 ## Principles
@@ -75,7 +75,7 @@ Results · loading (skeleton, `role=status` text) · no results (hint to loosen 
 WCAG 2.2 AA: visible focus (3 px), target >= 44 px, contrast >= 4.5:1, keyboard-only path for search → open result, no information by colour alone, `prefers-reduced-motion` stops skeleton animation, 360 px layout without horizontal scroll, axe clean in CI.
 
 ## Microcopy rules
-Short sentences; verbs first ("Pruebe con menos palabras"); say what happened, then what to do; no blame; numbers with Chilean format (1 214, 38 %); dates "12 sept 2026". New terms go to `glosario.yml` with an l10n source.
+Short sentences; verbs first ("Prueba con menos palabras"); say what happened, then what to do; no blame; numbers with Chilean format (1 214, 38 %); dates "12 sept 2026". New terms go to `glosario.yml` with an l10n source.
 
 ## Mockup workflow (gate before UI code)
 1. Update `mockup/index.html` for the slice (states, copy, new surfaces).
