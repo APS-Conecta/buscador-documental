@@ -23,7 +23,7 @@ These shared rules are written once in APS-Conecta/.github. The rules of this re
 
 ## This repo
 
-- Gate: every job of `.github/workflows/` that runs on a pull request; its steps are the commands.
+- Gate: the jobs a pull request runs in `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/workflows/aps-agent-rules.yml` and `.github/workflows/aps-voice-check.yml`; a job that calls a reusable workflow (`uses:`) runs that workflow's steps at its pinned commit, with the inputs under `with:`.
 - Local stacks run only in Docker, as `bd-` compose projects bound only to 127.0.0.1; stop or clean only the ones you started, and never kill a process by pattern.
 - Generated: `app/lib/Search/glossary.json`, by `tools/build_glossary.py` from `buscador/data/aps-glosario-chile.md`.
 - ADRs go in `buscador/adr/`, in English, in this form: `# ADR-NNNN — Title`, then Status, Affects, Context, Decision, Consequences.
