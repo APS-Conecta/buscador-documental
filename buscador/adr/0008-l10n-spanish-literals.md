@@ -7,7 +7,7 @@ Affects: Vue UI, docs site, `glosario.yml`
 The org writes Spanish source strings without an `l10n/` catalogue; v1 demanded English source plus catalogue.
 
 ## Decision
-Spanish literals in source, usted/impersonal, terms from `glosario.yml`; new terms are added there with an l10n source. Code, comments and commits stay in English.
+Spanish literals in source, in «tú» (es-CL), terms from `glosario.yml`; new terms are added there with an l10n source. Code, comments and commits stay in English.
 
 ## Theming
 UI colours and fonts come from the APS Conecta theme (Nextcloud variables; palette in `03-ui-guidelines.md`); components are the `Nc*` ones used by the sibling apps.

@@ -17,7 +17,7 @@
 					<input id="bd-q"
 						v-model="draft"
 						type="search"
-						placeholder="Escriba palabras o una pregunta"
+						placeholder="Escribe palabras o una pregunta"
 						maxlength="500"
 						autocomplete="off">
 					<NcButton type="submit" variant="primary">
@@ -51,16 +51,16 @@
 					<div class="bd-skeleton" aria-hidden="true" />
 				</div>
 				<NcNoteCard v-else-if="phase === 'unavailable'" type="error" role="alert">
-					<strong>Búsqueda no disponible.</strong> Sus archivos están a salvo. Intente de nuevo en unos minutos.
+					<strong>Búsqueda no disponible.</strong> Tus archivos están a salvo. Inténtalo de nuevo en unos minutos.
 				</NcNoteCard>
 				<NcNoteCard v-else-if="phase === 'rate_limited'" type="warning" role="alert">
-					Demasiadas búsquedas. <span v-if="countdown > 0" aria-hidden="true">Espere {{ countdown }} s.</span><span v-else>Ya puede volver a buscar.</span>
+					Demasiadas búsquedas. <span v-if="countdown > 0" aria-hidden="true">Espera {{ countdown }} s.</span><span v-else>Ya puedes volver a buscar.</span>
 				</NcNoteCard>
 				<NcNoteCard v-else-if="phase === 'too_many' || phase === 'invalid'" type="warning" role="alert">
 					{{ result.message }}
 				</NcNoteCard>
-				<NcEmptyContent v-else-if="phase === 'idle'" role="status" name="Escriba palabras o una pregunta" description="Se buscan solo los documentos que usted puede leer." />
-				<NcEmptyContent v-else-if="phase === 'empty'" role="status" :name="hasActiveFilters ? 'Sin resultados con estos filtros' : 'Sin resultados'" :description="hasActiveFilters ? 'Quite filtros o pruebe con menos palabras.' : 'Pruebe con menos palabras.'">
+				<NcEmptyContent v-else-if="phase === 'idle'" role="status" name="Escribe palabras o una pregunta" description="Se buscan solo los documentos que puedes leer." />
+				<NcEmptyContent v-else-if="phase === 'empty'" role="status" :name="hasActiveFilters ? 'Sin resultados con estos filtros' : 'Sin resultados'" :description="hasActiveFilters ? 'Quita filtros o prueba con menos palabras.' : 'Prueba con menos palabras.'">
 					<template v-if="hasActiveFilters" #action>
 						<NcButton variant="secondary" @click="clearFilters">
 							Quitar filtros
@@ -84,7 +84,7 @@
 						</span>
 					</div>
 					<p v-if="result.page.capped" class="bd-cap">
-						Puede haber más documentos de los que se muestran; afine su búsqueda.
+						Puede haber más documentos de los que se muestran; afina tu búsqueda.
 					</p>
 					<ul class="bd-results">
 						<ResultCard v-for="h in result.hits"

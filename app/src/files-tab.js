@@ -127,8 +127,8 @@ export class RecognisedText extends HTMLElement {
 		note.className = 'note'
 		note.setAttribute('role', 'status')
 		note.textContent = r.status === 'queued' ? 'El documento se leerá de nuevo en unos minutos.'
-			: r.status === 'rate_limited' ? 'Demasiados intentos: espere un momento.'
-				: r.status === 'unavailable' ? 'No se pudo pedir la lectura ahora. Intente de nuevo en unos minutos.'
+			: r.status === 'rate_limited' ? 'Demasiados intentos: espera un momento.'
+				: r.status === 'unavailable' ? 'No se pudo pedir la lectura ahora. Inténtalo de nuevo en unos minutos.'
 					: 'Solo la persona propietaria o un administrador puede pedir una nueva lectura.'
 		box.prepend(note)
 	}

@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The search page, a result's details, the «Texto reconocido» tab and the search's messages speak in «tú» (#152).
+
 ## [0.1.1] - 2026-12-08
 
 ### Fixed
