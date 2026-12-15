@@ -1,11 +1,11 @@
 <template>
 	<div class="bd-admin">
 		<NcNoteCard v-if="loadFailed" type="error" role="alert">
-			No se pudo cargar el estado. Intente de nuevo en unos minutos.
+			No se pudo cargar el estado. Inténtalo de nuevo en unos minutos.
 		</NcNoteCard>
 		<template v-else-if="data">
 			<NcNoteCard v-if="!data.status.notice_ack_at" type="info" role="status">
-				<strong>Solo se leen las carpetas que usted incluya.</strong> Nada sale del servidor. Puede pausar la lectura en cualquier momento.
+				<strong>Solo se leen las carpetas que incluyas.</strong> Nada sale del servidor. Puedes pausar la lectura en cualquier momento.
 				<div class="bd-admin__row">
 					<NcButton variant="secondary" :disabled="busy" @click="acknowledge">
 						Entendido
@@ -47,7 +47,7 @@
 				</p>
 			</NcSettingsSection>
 
-			<NcSettingsSection name="Comprobaciones" description="Cada comprobación dice si algo necesita su atención.">
+			<NcSettingsSection name="Comprobaciones" description="Cada comprobación dice si algo necesita tu atención.">
 				<ul class="bd-checks">
 					<li v-for="c in data.checks" :key="c.id">
 						<span class="bd-status" :class="`bd-status--${c.status}`">{{ STATUS[c.status] ?? c.status }}</span>
@@ -57,7 +57,7 @@
 				</ul>
 			</NcSettingsSection>
 
-			<NcSettingsSection name="Perfil por significado" description="La búsqueda por significado usa un perfil según los recursos del servidor. Para cambiarlo use «occ buscador:profile».">
+			<NcSettingsSection name="Perfil por significado" description="La búsqueda por significado usa un perfil según los recursos del servidor. Para cambiarlo, usa «occ buscador:profile».">
 				<p v-if="!data.status.vectors.generations.length" class="bd-muted">
 					Aún no hay un perfil en uso.
 				</p>
@@ -68,7 +68,7 @@
 				</ul>
 			</NcSettingsSection>
 
-			<NcSettingsSection name="Carpetas incluidas" description="Solo se leen estas carpetas. Para incluir otra use «occ buscador:scope:add».">
+			<NcSettingsSection name="Carpetas incluidas" description="Solo se leen estas carpetas. Para incluir otra, usa «occ buscador:scope:add».">
 				<p v-if="!data.rules.length" class="bd-muted">
 					No hay carpetas incluidas: no se lee ningún documento.
 				</p>
@@ -149,7 +149,7 @@
 
 		<NcDialog v-if="confirming"
 			name="Excluir carpeta"
-			:message="`Se dejarán de leer los documentos de ${ruleName(confirming)}. Los textos ya leídos se retiran del buscador en unos minutos. Sus archivos no se tocan.`"
+			:message="`Se dejarán de leer los documentos de ${ruleName(confirming)}. Los textos ya leídos se retiran del buscador en unos minutos. Los archivos no se tocan.`"
 			:buttons="dialogButtons"
 			@closing="confirming = null" />
 	</div>
@@ -181,7 +181,7 @@ const healthState = computed(() => health(data.value.checks))
 const percent = computed(() => progress(data.value.status.states, data.value.status.eta))
 const eta = computed(() => etaText(data.value.status.eta?.text))
 const skippedTotal = computed(() => Object.values(data.value.skipped).reduce((a, b) => a + b, 0))
-const ruleName = (r) => r.path ?? (r.kind === 'all_groupfolders' ? 'Todas las carpetas de equipo' : 'Carpeta sin acceso para usted')
+const ruleName = (r) => r.path ?? (r.kind === 'all_groupfolders' ? 'Todas las carpetas de equipo' : 'Carpeta sin acceso para ti')
 const dialogButtons = computed(() => [
 	{ label: 'Cancelar', variant: 'tertiary', callback: () => {} },
 	{ label: 'Excluir', variant: 'primary', callback: () => exclude() },
@@ -214,7 +214,7 @@ async function act(call, ok, reloadList = true) {
 	const r = await call()
 	busy.value = false
 	if (r.status === 'unavailable' || r.ok === false || r.httpStatus >= 400) {
-		say('No se pudo completar la acción. Intente de nuevo.', 'error')
+		say('No se pudo completar la acción. Inténtalo de nuevo.', 'error')
 		return false
 	}
 	say(ok, 'success')

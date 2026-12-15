@@ -27,12 +27,15 @@ const button = (w, text) => w.findAll('button').find((b) => b.text() === text)
 beforeEach(() => { vi.resetAllMocks(); document.body.innerHTML = '' })
 
 describe('AdminApp', () => {
-	it('shows health, progress with the estimate, and the counts', async () => {
+	it('shows health, progress with the estimate, the counts and what each section asks of the admin', async () => {
 		const w = await open()
 		expect(w.text()).toContain('Con avisos')
 		expect(w.text()).toContain('38 %')
 		expect(w.text()).toContain('Tiempo estimado: unas 2 horas')
 		expect(w.text()).toContain('Documentos leídos')
+		expect(w.text()).toContain('Cada comprobación dice si algo necesita tu atención.')
+		expect(w.text()).toContain('Para cambiarlo, usa «occ buscador:profile».')
+		expect(w.text()).toContain('Para incluir otra, usa «occ buscador:scope:add».')
 		w.unmount()
 	})
 
@@ -52,14 +55,14 @@ describe('AdminApp', () => {
 
 	it('shows the first-run notice until it is acknowledged, then not', async () => {
 		let w = await open({ status: { notice_ack_at: null } })
-		expect(w.text()).toContain('Solo se leen las carpetas que usted incluya')
+		expect(w.text()).toContain('Solo se leen las carpetas que incluyas. Nada sale del servidor. Puedes pausar la lectura en cualquier momento.')
 		api.acknowledge.mockResolvedValue({ ok: true })
 		await button(w, 'Entendido').trigger('click')
 		await flushPromises()
 		expect(api.acknowledge).toHaveBeenCalled()
 		w.unmount()
 		w = await open()
-		expect(w.text()).not.toContain('Solo se leen las carpetas que usted incluya')
+		expect(w.text()).not.toContain('Solo se leen las carpetas que incluyas')
 		w.unmount()
 	})
 
@@ -79,7 +82,7 @@ describe('AdminApp', () => {
 	it('names folders it can show and does not reveal ones it cannot', async () => {
 		const w = await open()
 		expect(w.text()).toContain('/Equipo/Circulares')
-		expect(w.text()).toContain('Carpeta sin acceso para usted')
+		expect(w.text()).toContain('Carpeta sin acceso para ti')
 		w.unmount()
 	})
 
@@ -91,6 +94,7 @@ describe('AdminApp', () => {
 		expect(api.removeRule).not.toHaveBeenCalled()
 		const confirm = [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Excluir' && b.closest('[role="dialog"]'))
 		expect(confirm).toBeTruthy()
+		expect(confirm.closest('[role="dialog"]').textContent).toContain('Se dejarán de leer los documentos de /Equipo/Circulares. Los textos ya leídos se retiran del buscador en unos minutos. Los archivos no se tocan.')
 		confirm.click()
 		await flushPromises()
 		expect(api.removeRule).toHaveBeenCalledWith(1)
@@ -128,7 +132,7 @@ describe('AdminApp', () => {
 		const w = await open()
 		await button(w, 'Pausar lectura').trigger('click')
 		await flushPromises()
-		expect(w.text()).toContain('No se pudo completar la acción')
+		expect(w.text()).toContain('No se pudo completar la acción. Inténtalo de nuevo.')
 		expect(w.text()).not.toContain('Lectura en pausa.')
 		w.unmount()
 	})
@@ -137,7 +141,7 @@ describe('AdminApp', () => {
 		api.overview.mockResolvedValue({ status: 'unavailable' })
 		const w = mount(AdminApp)
 		await flushPromises()
-		expect(w.find('[role="alert"]').text()).toContain('No se pudo cargar el estado')
+		expect(w.find('[role="alert"]').text()).toContain('No se pudo cargar el estado. Inténtalo de nuevo en unos minutos.')
 		w.unmount()
 	})
 

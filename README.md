@@ -44,9 +44,9 @@ compose.yaml            pila de pruebas bd-s1: Nextcloud 34, PostgreSQL 18 y el 
 
 ## Instalación
 
-Buscador Documental no forma parte de la suite: se instala aparte en un Nextcloud 34 existente, desde la última versión firmada. Antes de instalarlo sobre documentos reales, leer las condiciones de la compuerta legal A-SEC-7 y su estado en `buscador/adr/0006-default-scope-opt-in-until-counsel.md`.
+Buscador Documental no forma parte de la suite: se instala aparte en un Nextcloud 34 existente, desde la última versión firmada. Antes de instalarlo sobre documentos reales, lee las condiciones de la compuerta legal A-SEC-7 y su estado en `buscador/adr/0006-default-scope-opt-in-until-counsel.md`.
 
-Antes de activar la aplicación, crear en PostgreSQL, como superusuario, lo que exige su migración: los roles `bd_owner` y `bd_worker`, sus permisos y la extensión `unaccent`, como en `db/init/00-roles.sql` y con contraseñas propias. Después:
+Antes de activar la aplicación, crea en PostgreSQL, como superusuario, lo que exige su migración: los roles `bd_owner` y `bd_worker`, sus permisos y la extensión `unaccent`, como en `db/init/00-roles.sql` y con contraseñas propias. Después:
 
 ```bash
 base=https://github.com/APS-Conecta/buscador-documental/releases/latest/download
@@ -65,24 +65,24 @@ La activación crea el esquema `aps_search` y la etiqueta `rag-excluded`. El sec
 
 ## Inicio rápido de desarrollo
 
-1. Clonar el repositorio y entrar en él: `git clone https://github.com/APS-Conecta/buscador-documental.git && cd buscador-documental`.
-2. Correr las pruebas unitarias y de contrato de PHP: `make -C app test-unit` y `make -C app test-contract`.
-3. Correr las pruebas de PHP contra PostgreSQL 18, que levantan la base de datos del proyecto `bd-s1`: `make -C app test-db` y `make -C app test-search`.
-4. Correr las pruebas del proceso de lectura en Python: `make -C worker test`.
-5. Correr las pruebas de JavaScript con Vitest y axe: `make -C app test-js`.
-6. Construir la interfaz y probarla en un navegador contra la pila completa en `http://127.0.0.1:8191`, que deja la captura `app/dist/buscador-documental.png`: `make -C app test-e2e-ui`.
-7. Borrar los contenedores, los volúmenes y la red del proyecto `bd-s1`: `make -C app clean`.
+1. Clona el repositorio y entra en él: `git clone https://github.com/APS-Conecta/buscador-documental.git && cd buscador-documental`.
+2. Corre las pruebas unitarias y de contrato de PHP: `make -C app test-unit` y `make -C app test-contract`.
+3. Corre las pruebas de PHP contra PostgreSQL 18, que levantan la base de datos del proyecto `bd-s1`: `make -C app test-db` y `make -C app test-search`.
+4. Corre las pruebas del proceso de lectura en Python: `make -C worker test`.
+5. Corre las pruebas de JavaScript con Vitest y axe: `make -C app test-js`.
+6. Construye la interfaz y pruébala en un navegador contra la pila completa en `http://127.0.0.1:8191`, que deja la captura `app/dist/buscador-documental.png`: `make -C app test-e2e-ui`.
+7. Borra los contenedores, los volúmenes y la red del proyecto `bd-s1`: `make -C app clean`.
 
 ## Publicación de versiones
 
-1. Fijar la versión nueva, por ejemplo `0.2.0`, en `app/appinfo/info.xml`:
+1. Fija la versión nueva, por ejemplo `0.2.0`, en `app/appinfo/info.xml`:
 
    ```bash
    sed -i 's|<version>[^<]*</version>|<version>0.2.0</version>|' app/appinfo/info.xml
    ```
 
-2. Fusionar el cambio en `main` por pull request.
-3. Crear la etiqueta sobre `main` y subirla:
+2. Fusiona el cambio en `main` por pull request.
+3. Crea la etiqueta sobre `main` y súbela:
 
    ```bash
    git switch main && git pull
@@ -90,7 +90,7 @@ La activación crea el esquema `aps_search` y la etiqueta `rag-excluded`. El sec
    git push origin v0.2.0
    ```
 
-4. Aprobar la ejecución que espera en el entorno `release`. `.github/workflows/release.yml` comprueba que la etiqueta sea `v` más la versión de `info.xml`, firma `SHA256SUMS` y publica `buscador_documental.tar.gz`, `info.xml`, `SHA256SUMS` y `SHA256SUMS.minisig`. Después, su trabajo `shot` corre las pruebas de navegador y adjunta la captura `buscador-documental.png` a la versión. Cada vez que un cambio llega a `main`, el mismo trabajo reemplaza esa captura en la versión publicada más reciente que no sea preliminar, sin crear etiquetas ni versiones.
+4. Aprueba la ejecución que espera en el entorno `release`. `.github/workflows/release.yml` comprueba que la etiqueta sea `v` más la versión de `info.xml`, firma `SHA256SUMS` y publica `buscador_documental.tar.gz`, `info.xml`, `SHA256SUMS` y `SHA256SUMS.minisig`. Después, su trabajo `shot` corre las pruebas de navegador y adjunta la captura `buscador-documental.png` a la versión. Cada vez que un cambio llega a `main`, el mismo trabajo reemplaza esa captura en la versión publicada más reciente que no sea preliminar, sin crear etiquetas ni versiones.
 
 ## Documentación
 

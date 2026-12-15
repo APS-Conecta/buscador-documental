@@ -128,7 +128,7 @@ class RetrieveTest extends TestCase {
 	public function testStatementTimeoutIsAnExplicitTooManyResult(): void {
 		$out = $this->retrieve($this->db([], [], new \RuntimeException('ERROR: canceling statement due to statement timeout')), ScriptedRecheck::make([], $this->checker()))->run('b', 'de', 10);
 		$this->assertSame('too_many', $out['status']);
-		$this->assertStringContainsString('Demasiados resultados', $out['message']);
+		$this->assertSame('Demasiados resultados: acota la búsqueda con más términos.', $out['message']);
 		$this->assertSame([], $out['hits']);
 	}
 
