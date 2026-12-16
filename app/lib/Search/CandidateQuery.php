@@ -65,7 +65,7 @@ class CandidateQuery {
 	 * Vector leg on generation $gen. $exactScan skips the HNSW index (small readable sets, or no index built yet).
 	 *
 	 * @param list<float> $vector
-	 * @return list<array{file_id: int, chunk_id: int}>
+	 * @return list<array{file_id: int, chunk_id: int, d: float}> the best chunk per file, best first with its cosine distance
 	 */
 	public function significado(array $vector, int $gen, string $principalSet, Filters $filters, int $limit, bool $exactScan): array {
 		$dim = $this->dimOf($gen);
@@ -87,7 +87,7 @@ class CandidateQuery {
 				FROM aps_search.chunk_vec_$gen v JOIN aps_search.file_acl a ON a.file_id = v.file_id$meta
 				WHERE a.principals && ?::text[]$fsql
 				ORDER BY $order LIMIT ?)
-			SELECT file_id, chunk_id FROM (
+			SELECT file_id, chunk_id, d FROM (
 				SELECT DISTINCT ON (file_id) file_id, chunk_id, d FROM ann ORDER BY file_id, d + 0, chunk_id) best
 			ORDER BY d, file_id LIMIT ?";
 		$params = [$literal, $principalSet, ...$fparams, $literal, min(5000, max(1, $limit * 2)), $limit];
@@ -96,7 +96,7 @@ class CandidateQuery {
 				// Iterative scan keeps the index feeding a filtered query until enough rows pass (ADR-0001, S0 settings).
 				$this->db->rows("SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true), set_config('hnsw.max_scan_tuples', '20000', true), set_config('hnsw.ef_search', ?, true)", [(string)$this->efSearch]);
 			}
-			return $this->shape($this->db->rows($sql, $params));
+			return array_map(static fn (array $r): array => ['file_id' => (int)$r['file_id'], 'chunk_id' => (int)$r['chunk_id'], 'd' => (float)$r['d']], $this->db->rows($sql, $params));
 		});
 	}
 

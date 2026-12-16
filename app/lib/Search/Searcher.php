@@ -22,6 +22,9 @@ use Throwable;
  *
  * Result: status ok|too_many|unavailable|invalid_cursor|cursor_expired, message, notice (null or code + Spanish message),
  * hits (same shape as Retrieve), page (from, to, total, capped, size), cursors (first, prev, next, last; null when none).
+ *
+ * The vector leg reaches the fusion only within a calibrated distance ceiling and band; queries with precision operators
+ * (a quoted phrase, a negated term) run the keyword leg alone in hybrid search.
  */
 class Searcher {
 	/** Files ranked and sorted on page 1. */
@@ -29,6 +32,10 @@ class Searcher {
 	/** Files the caller can read that page 1 stores, at most. */
 	public const LISTED = 100;
 	public const TIMEOUT_MS = 5000;
+	/** A vector hit farther than this cosine distance is no semantic match and never reaches the fusion (calibrated for normalized bge-m3 embeddings). */
+	public const VECTOR_CEILING = 0.42;
+	/** Of the hits under the ceiling, only those within this distance of the best one reach the fusion, so a mediocre tail cannot flood it. */
+	public const VECTOR_BAND = 0.12;
 	private const REFILL_ROUNDS = 5;
 
 	public function __construct(
@@ -116,7 +123,10 @@ class Searcher {
 		$notice = null;
 		$vector = null;
 		$profile = null;
-		if ($mode !== 'exacta') {
+		// A precision operator (a quoted phrase, a negated term) asks for exact semantics the vector leg cannot honour: hybrid
+		// search answers it with the keyword leg alone, without spending an embedding call.
+		$operators = $mode === 'mixta' && self::precisionOperators($r->query);
+		if ($mode !== 'exacta' && !$operators) {
 			$a = $this->vectors->availability();
 			$profile = $a['semantic'] ? $this->vectors->activeProfile() : null;
 			if ($profile === null) {
@@ -132,10 +142,10 @@ class Searcher {
 		// fusion, while the vector leg already covers the fuzzy matches (S4 evaluation: recall@10 0.67 with it, 0.79 without).
 		[$keyword, $windowFull] = $mode === 'significado' ? [[], false] : $this->candidates->exacta($r->query, $this->glossary->pairs($r->query), $set, $filters, self::CAP, $mode === 'mixta' ? false : null);
 		$semantic = [];
-		if ($mode !== 'exacta') {
+		if ($mode !== 'exacta' && !$operators) {
 			$exact = !$this->candidates->hasAnnIndex($profile['gen'])
 				|| $this->candidates->accessibleFiles($set, $filters, $this->vectors->exactScanFiles()) < $this->vectors->exactScanFiles();
-			$semantic = $this->candidates->significado($vector, $profile['gen'], $set, $filters, self::CAP, $exact);
+			$semantic = self::gateVector($this->candidates->significado($vector, $profile['gen'], $set, $filters, self::CAP, $exact));
 		}
 		$ranked = match ($mode) {
 			'exacta' => $keyword,
@@ -149,6 +159,26 @@ class Searcher {
 			$ranked = $this->sorted($ranked, $r->sort);
 		}
 		return [array_map(static fn (array $x): int => (int)$x['file_id'], $ranked), array_map(static fn (array $x): int => (int)$x['chunk_id'], $ranked), $notice, $capped];
+	}
+
+	/**
+	 * Distance gate before the fusion: a vector hit farther than VECTOR_CEILING is dropped, and of what is left only hits within
+	 * VECTOR_BAND of the best distance survive, so a tail of mediocre matches cannot flood RRF. When nothing qualifies the leg is
+	 * empty and hybrid search equals the keyword ranking.
+	 *
+	 * @param list<array{file_id: int, chunk_id: int, d: float}> $hits best first
+	 * @return list<array{file_id: int, chunk_id: int}>
+	 */
+	private static function gateVector(array $hits): array {
+		$near = array_values(array_filter($hits, static fn (array $h): bool => (float)$h['d'] <= self::VECTOR_CEILING));
+		$best = $near === [] ? 0.0 : (float)$near[0]['d'];
+		return array_map(static fn (array $h): array => ['file_id' => (int)$h['file_id'], 'chunk_id' => (int)$h['chunk_id']],
+			array_values(array_filter($near, static fn (array $h): bool => (float)$h['d'] <= $best + self::VECTOR_BAND)));
+	}
+
+	/** Whether the query carries an operator the keyword leg honours exactly: a quoted phrase, or a term a leading minus sign negates. */
+	private static function precisionOperators(string $query): bool {
+		return preg_match('/"[^"]+"|(?:^|\s)-\S/u', $query) === 1;
 	}
 
 	/**
