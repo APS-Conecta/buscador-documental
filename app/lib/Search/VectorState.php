@@ -56,8 +56,7 @@ class VectorState {
 
 	/** OCR confidence (0-100) under which a page counts as "lectura incierta". */
 	public function uncertainBelow(): float {
-		$v = $this->settings->get('uncertain_below');
-		return $v !== null && ctype_digit($v) && (int)$v >= 1 && (int)$v <= 99 ? (float)$v : 60.0;
+		return $this->settings->uncertainBelow();
 	}
 
 	public function embedTimeoutMs(): int {

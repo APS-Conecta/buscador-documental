@@ -51,7 +51,7 @@ class UiServicesTest extends DbTestCase {
 	private function fileText(): FileText {
 		$groups = $this->createMock(IGroupManager::class);
 		$groups->method('isAdmin')->willReturnCallback(fn (string $u): bool => $this->isAdmin);
-		return new FileText($this->db(), $this->recheck(), $groups, new Reindexer($this->db()));
+		return new FileText($this->db(), $this->recheck(), $groups, new Reindexer($this->db()), new Settings($this->db()));
 	}
 
 	private function indexed(int $id, string $etag = 'e1', string $text = 'texto reconocido del documento', ?float $conf = 88.0): void {
@@ -88,7 +88,7 @@ class UiServicesTest extends DbTestCase {
 		$recheck = $this->recheck();
 		$recheck->behindShare($node, $share);
 		$groups = $this->createMock(IGroupManager::class);
-		$t = new FileText($this->db(), $recheck, $groups, new Reindexer($this->db()));
+		$t = new FileText($this->db(), $recheck, $groups, new Reindexer($this->db()), new Settings($this->db()));
 		$out = $t->text('bob', 1);
 		$this->assertSame(['status' => 'restricted'], $out);
 	}

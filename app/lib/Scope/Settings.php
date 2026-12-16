@@ -62,6 +62,12 @@ class Settings {
 		$this->set('paused', $paused ? '1' : '0');
 	}
 
+	/** OCR confidence (0-100) under which a page counts as "lectura incierta"; anything but a whole number 1-99 falls back to 60. */
+	public function uncertainBelow(): float {
+		$v = $this->get('uncertain_below');
+		return $v !== null && ctype_digit($v) && (int)$v >= 1 && (int)$v <= 99 ? (float)$v : 60.0;
+	}
+
 	private function legalGateRecorded(): bool {
 		return $this->get('counsel_confirmed_at') !== null && $this->get('dpia_ref') !== null;
 	}
