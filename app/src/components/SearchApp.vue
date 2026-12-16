@@ -156,7 +156,12 @@ const hasActiveFilters = computed(() => hasFilters(state))
 const scope = computed(() => SCOPES.find((s) => s.patch.owner === state.owner && s.patch.uncertain === state.uncertain)?.id ?? null)
 const defaultSort = computed(() => (state.q ? 'relevance' : 'modified_desc'))
 const summary = computed(() => summaryLine(result.value.page))
-const semanticReason = computed(() => (props.readiness.reason === 'coverage' ? 'Disponible cuando termine la preparación' : 'No disponible por ahora: la búsqueda por significado no responde'))
+// A missing profile or an unvalidated one is a configuration state, not an outage: the copy must not read as one.
+const semanticReason = computed(() => {
+	if (props.readiness.reason === 'coverage') return 'Disponible cuando termine la preparación'
+	if (props.readiness.reason === 'no_profile' || props.readiness.reason === 'not_validated') return 'No disponible: la búsqueda por significado no está activada'
+	return 'No disponible por ahora: la búsqueda por significado no responde'
+})
 const percent = computed(() => Math.round((props.readiness.coverage ?? 0) * 100))
 
 function push() {
