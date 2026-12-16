@@ -49,6 +49,30 @@ class FileIndexerTest extends TestCase {
 		$this->indexer($this->facts(), $ex, $db)->enqueue(7);
 	}
 
+	public function testMacOsSidecarNamesAreRefusedAndNothingIsWritten(): void {
+		$ex = $this->createMock(ExclusionChecker::class);
+		$ex->method('isExcluded')->willReturn(false);
+		// macOS WebDAV clients upload AppleDouble metadata (._name) and Office lock stubs (~$name) with real MIME types;
+		// discovery drops them before any state, meta, acl or job row exists (#30).
+		foreach (['._Protocolo.pdf', '~$Informe.docx'] as $name) {
+			$db = $this->createMock(IndexDb::class);
+			$db->expects($this->never())->method('execute');
+			$facts = new FileFacts(7, $name, 'application/pdf', 1, 'e1', 'alice');
+			$this->assertFalse($this->indexer($facts, $ex, $db)->enqueue(7), $name);
+		}
+	}
+
+	public function testNamesThatOnlyContainTheSidecarPrefixesStillIndex(): void {
+		$ex = $this->createMock(ExclusionChecker::class);
+		$ex->method('isExcluded')->willReturn(false);
+		foreach (['x._nested.pdf', 'x~$nested.docx'] as $name) {
+			$db = $this->createMock(IndexDb::class);
+			$db->expects($this->exactly(4))->method('execute');
+			$facts = new FileFacts(7, $name, 'application/pdf', 1, 'e1', 'alice');
+			$this->assertTrue($this->indexer($facts, $ex, $db)->enqueue(7), $name);
+		}
+	}
+
 	public function testAllowedFileWritesStateMetaAclAndJob(): void {
 		$ex = $this->createMock(ExclusionChecker::class);
 		$ex->method('isExcluded')->willReturn(false);

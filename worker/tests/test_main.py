@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """process(): every failure the loop can meet ends in a reported or abandoned job, never an exception that kills the worker."""
+import hashlib
 import psycopg
 import pytest
 import requests
+import sys
 
 import client as bdclient
 import jobbox
@@ -253,7 +255,7 @@ def test_the_supported_schema_passes():
     main.check_schema(VersionConn(main.SUPPORTED_SCHEMA))
 
 
-@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6, 7, 8, 10, 99])
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 99])
 def test_an_unknown_schema_stops_the_worker_with_a_clear_message(version):
     with pytest.raises(SystemExit) as e:
         main.check_schema(VersionConn(version))
@@ -302,3 +304,145 @@ def test_secrets_can_come_from_files(monkeypatch, tmp_path):
     monkeypatch.delenv("BD_X_FILE")
     monkeypatch.setenv("BD_X", "plain")
     assert main.env_or_file("BD_X") == "plain"
+
+
+# ---------- issue 30: a stale recorded size, not a changing file, is the common mismatch ----------
+class StaleApi(FakeApi):
+    """meta() keeps the recorded size; each download streams the next of the given bodies (issue 30)."""
+
+    def __init__(self, size, bodies):
+        super().__init__(meta={"mime": "application/pdf", "etag": "e", "size": size})
+        self.bodies = list(bodies)
+        self.downloads = 0
+
+    def download(self, file_id, job_id, epoch, etag, fh):
+        self.downloads += 1
+        body = self.bodies.pop(0)
+        fh.write(body)
+        return hashlib.sha256(body).hexdigest(), len(body)
+
+
+def test_a_consistently_stale_size_is_read_twice_and_indexed(monkeypatch):
+    sizes = []
+    monkeypatch.setattr(main, "parse", lambda job_id, epoch, path, size: sizes.append(size) or {"status": "ok", "pages": ["texto"]})
+    api = StaleApi(5000, [b"x" * 4820, b"x" * 4820])
+    assert run(FakeConn(), api) == "indexed"
+    assert api.downloads == 2
+    assert sizes == [4820], "the parse budget follows the streamed size, not the stale recorded one"
+
+
+@pytest.mark.parametrize("bodies", [
+    [b"x" * 4820, b"y" * 4820],      # same length, a different SHA: the file is changing under us
+    [b"x" * 4820, b"x" * 4000],      # the second read settled on another length
+], ids=["sha", "length"])
+def test_two_reads_that_disagree_abandon_the_job(monkeypatch, bodies):
+    monkeypatch.setattr(main, "parse", lambda *a: pytest.fail("must not parse a body that is not stable"))
+    api = StaleApi(5000, bodies)
+    assert run(FakeConn(), api) == "abandoned"
+    assert api.downloads == 2
+
+
+def test_the_second_read_runs_at_the_cap_and_not_over_it(monkeypatch):
+    monkeypatch.setattr(main, "MAX_BYTES", 100)
+    monkeypatch.setattr(main, "parse", lambda *a: {"status": "ok", "pages": ["texto"]})
+    at = StaleApi(4, [b"x" * 100, b"x" * 100])
+    assert run(FakeConn(), at) == "indexed"
+    assert at.downloads == 2
+    over = StaleApi(4, [b"x" * 101])
+    assert run(FakeConn(), over) == "abandoned"
+    assert over.downloads == 1, "a body over the cap is never read a second time"
+
+
+def test_a_matching_size_still_reads_once(monkeypatch):
+    monkeypatch.setattr(main, "parse", lambda *a: {"status": "ok", "pages": ["texto"]})
+    api = StaleApi(4, [b"%PDF"])
+    assert run(FakeConn(), api) == "indexed"
+    assert api.downloads == 1
+
+
+# ---------- issue 30: the loop stops claiming below the 1 GiB floor on the work volume ----------
+def free_bytes(n):
+    return lambda path: type("Usage", (), {"free": n})()
+
+
+def notes(conn):
+    return [c[1] for c in conn.calls if "worker_note" in c[0]]
+
+
+def test_below_the_floor_the_pause_is_recorded(monkeypatch):
+    conn = FakeConn()
+    monkeypatch.setattr(main.shutil, "disk_usage", free_bytes(main.LOW_DISK_FLOOR - 1))
+    assert main.check_disk(conn, False) is True
+    assert notes(conn) == [("low_disk",)]
+
+
+def test_at_the_floor_claiming_is_not_paused(monkeypatch):
+    conn = FakeConn()
+    monkeypatch.setattr(main.shutil, "disk_usage", free_bytes(main.LOW_DISK_FLOOR))
+    assert main.check_disk(conn, False) is False
+    assert notes(conn) == []
+
+
+def test_recovery_clears_the_pause_and_a_steady_state_writes_nothing(monkeypatch):
+    conn = FakeConn()
+    monkeypatch.setattr(main.shutil, "disk_usage", free_bytes(main.LOW_DISK_FLOOR - 1))
+    assert main.check_disk(conn, False) is True
+    monkeypatch.setattr(main.shutil, "disk_usage", free_bytes(main.LOW_DISK_FLOOR * 2))
+    assert main.check_disk(conn, True) is False
+    monkeypatch.setattr(main.shutil, "disk_usage", free_bytes(main.LOW_DISK_FLOOR * 2))
+    assert main.check_disk(conn, False) is False
+    assert notes(conn) == [("low_disk",), (None,)]
+
+
+class LoopConn:
+    """The loop's connection: schema_version() answers, worker_note is recorded."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def execute(self, sql, params=()):
+        self.calls.append((sql.split("(")[0].strip(), params))
+        return type("R", (), {"fetchone": lambda s: (main.SUPPORTED_SCHEMA,)})()
+
+
+class Done(Exception):
+    pass
+
+
+def test_the_loop_records_the_pause_and_claims_nothing_below_the_floor(monkeypatch):
+    conn = LoopConn()
+    monkeypatch.setattr(main.psycopg, "connect", lambda *a, **k: conn)
+    monkeypatch.setattr(main, "run_once", lambda *a, **k: pytest.fail("must not claim below the floor"))
+    monkeypatch.setattr(main.shutil, "disk_usage", free_bytes(0))
+    monkeypatch.setattr(sys, "argv", ["main", "--once"])
+    for k in ("BD_DB_DSN", "BD_WORKER_ID", "BD_BASE_URL", "BD_WORKER_SECRET"):
+        monkeypatch.setenv(k, "x")
+    main.main()
+    assert notes(conn) == [("low_disk",)]
+
+
+def test_the_loop_resumes_claiming_once_space_returns(monkeypatch):
+    conn, claimed, sleeps = LoopConn(), [], []
+    free = iter([main.LOW_DISK_FLOOR - 1, main.LOW_DISK_FLOOR * 2])
+    monkeypatch.setattr(main.psycopg, "connect", lambda *a, **k: conn)
+    monkeypatch.setattr(main.shutil, "disk_usage", lambda path: type("Usage", (), {"free": next(free)})())
+    monkeypatch.setattr(main, "run_once", lambda *a, **k: claimed.append(1) or 0)
+
+    def stop(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) >= 2:
+            raise Done
+    monkeypatch.setattr(main.time, "sleep", stop)
+    monkeypatch.setattr(sys, "argv", ["main"])
+    for k in ("BD_DB_DSN", "BD_WORKER_ID", "BD_BASE_URL", "BD_WORKER_SECRET"):
+        monkeypatch.setenv(k, "x")
+    with pytest.raises(Done):
+        main.main()
+    assert claimed == [1]
+    assert notes(conn) == [("low_disk",), (None,)]
