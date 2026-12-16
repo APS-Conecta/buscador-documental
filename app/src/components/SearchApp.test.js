@@ -77,7 +77,7 @@ describe('SearchApp states', () => {
 		expect(w.text()).toContain('Preparando: 38 %')
 		const buttons = w.findAll('.bd-seg button')
 		expect(buttons.map((b) => b.attributes('aria-disabled'))).toEqual([undefined, 'true', 'true'])
-		expect(buttons[1].attributes('title')).toBeTruthy()
+		expect(buttons[1].attributes('title')).toBe('Disponible cuando termine la preparación')
 		expect(buttons[0].attributes('aria-pressed')).toBe('true')
 		w.unmount()
 	})
@@ -154,11 +154,15 @@ describe('SearchApp interaction', () => {
 		w.unmount()
 	})
 
-	it('gives the right reason for a disabled meaning mode when it is not about preparation', async () => {
+	it.each([
+		['no profile', 'no_profile', 'No disponible: la búsqueda por significado no está activada'],
+		['not validated', 'not_validated', 'No disponible: la búsqueda por significado no está activada'],
+		['no reason sent', null, 'No disponible por ahora: la búsqueda por significado no responde'],
+	])('gives the right reason for a disabled meaning mode (%s)', async (_row, reason, expected) => {
 		api.search.mockResolvedValue(ok([hit(1)]))
-		const w = await open('?q=x', { semantic: false, reason: 'no_profile', coverage: 0 })
-		expect(w.find('.bd-seg button[aria-disabled="true"]').attributes('title')).toContain('no responde')
-		expect(w.find('#bd-mode-reason').text()).toContain('no responde')
+		const w = await open('?q=x', { semantic: false, reason, coverage: 0 })
+		expect(w.find('.bd-seg button[aria-disabled="true"]').attributes('title')).toBe(expected)
+		expect(w.find('#bd-mode-reason').text()).toBe(expected)
 		w.unmount()
 	})
 
