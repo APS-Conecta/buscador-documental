@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\BuscadorDocumental\Ui;
 
 use OCA\BuscadorDocumental\Db\IndexDb;
+use OCA\BuscadorDocumental\Scope\Settings;
 use OCA\BuscadorDocumental\Search\Recheck;
 use OCA\BuscadorDocumental\Status\Reindexer;
 use OCP\IGroupManager;
@@ -20,7 +21,7 @@ use Throwable;
 class FileText {
 	public const MAX_CHARS = 200000;
 
-	public function __construct(private IndexDb $db, private Recheck $recheck, private IGroupManager $groups, private Reindexer $reindexer) {
+	public function __construct(private IndexDb $db, private Recheck $recheck, private IGroupManager $groups, private Reindexer $reindexer, private Settings $settings) {
 	}
 
 	/** @return array<string, mixed>|null null: not found for this person */
@@ -47,7 +48,7 @@ class FileText {
 		$pages = [];
 		$chars = 0;
 		$truncated = false;
-		$below = $this->uncertainBelow();
+		$below = $this->settings->uncertainBelow();
 		// One row more than the limit tells whether pages were left out; each text is cut in the database, never loaded whole.
 		$rows = $this->db->rows('SELECT page_no, left(text, ?) AS text, length(text) AS len, ocr_conf, source FROM aps_search.page WHERE file_id = ? ORDER BY page_no LIMIT 1001', [self::MAX_CHARS + 1, $fileId]);
 		if (count($rows) > 1000) {
@@ -69,10 +70,6 @@ class FileText {
 			}
 		}
 		return ['status' => 'indexed', 'pages' => $pages, 'truncated' => $truncated];
-	}
-
-	private function uncertainBelow(): float {
-		return (float)((new \OCA\BuscadorDocumental\Scope\Settings($this->db))->get('uncertain_below') ?? 60);
 	}
 
 	/** @return string queued|forbidden (the same word for "not yours", "not found" and "cannot be re-read") */
