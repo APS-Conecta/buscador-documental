@@ -11,6 +11,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 - The «Texto reconocido» tab flags an uncertain reading with the same `uncertain_below` threshold the search side resolves: a stored value that is not a whole number 1-99 falls back to 60 on both (#19).
 - The search page, a result's details, the «Texto reconocido» tab, the search's messages and the admin page speak in «tú» (#152).
+- A born-digital numeric table keeps its exact text layer instead of being re-OCR'd (#17).
 
 ## [0.1.1] - 2026-12-08
 

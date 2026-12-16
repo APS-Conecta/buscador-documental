@@ -2,14 +2,15 @@
 """Per-page OCR policy (ADR-0012). Runs inside the parser container only.
 
 Each PDF page is classified from its own text layer:
-  native      plausible text: kept as is (source "layer", no confidence)
+  native      plausible text: kept as is (source "layer", no confidence). A numeric-heavy table counts as plausible
+              when its non-letters are digits, not symbols (issue 17)
   image-only  no usable text: OCR (ocrmypdf --skip-text) (source "ocr")
   untrusted   text that fails the plausibility tests, or any text on a page with a scan-sized image: OCR with
               --force-ocr, the layer is thrown away
 OCR runs on one-page PDFs, so a timeout or failure is attributed to a page and nothing depends on how ocrmypdf lays out
 its sidecar for a whole document. Confidence is the mean Tesseract word confidence (0-100) of the OCR'd page.
 A page carrying a scan-sized image is always OCR'd, whatever its text layer says. Known limit: a born-digital page whose
-layer is wrong but has no large image passes if the layer looks like prose."""
+layer is wrong but has no large image passes if the layer looks like prose or a valid table."""
 import csv
 import io
 import os
@@ -21,13 +22,14 @@ from functools import lru_cache
 import ocr
 from ocr import LANGS, OcrFailed, OcrTimeout
 
-POLICY = "perpage-3"
+POLICY = "perpage-4"
 ROTATE_THRESHOLD = "2.0"       # ocrmypdf default 14 ignores sparse pages (OSD confidence ~4.5 on a four-line page)
 PAGE_TIMEOUT = int(os.environ.get("BD_PAGE_TIMEOUT", "300"))
 OCR_PAGE_SECONDS = 13         # perpage-2 cost of one OCR'd page, confidence pass included (capacity-sheet.md, S2 additions)
 MIN_CHARS = 5
 MAX_BAD_SHARE = 0.02          # U+FFFD, private-use and control characters
 MIN_LETTER_SHARE = 0.5
+MIN_ALNUM_SHARE = 0.6         # under this share of digits+letters a numeric-heavy page is symbol noise, not a table
 SCAN_PIXELS = 1_000_000       # an image this large on a page makes the page a scan: its text layer is not trusted
 STOPWORD_CHECK_FROM = 30      # letters; shorter snippets ("Página 3 de 10") are not judged by vocabulary
 
@@ -52,7 +54,11 @@ def classify(text: str, image_heavy: bool = False) -> str:
         return "untrusted"
     bad = sum(1 for c in chars if c == "�" or 0xE000 <= ord(c) <= 0xF8FF or (ord(c) < 32) or 0x7F <= ord(c) < 0xA0)
     letters = sum(1 for c in chars if c.isalpha())
-    if bad / len(chars) > MAX_BAD_SHARE or letters / len(chars) < MIN_LETTER_SHARE:
+    # a numeric-heavy table holds few letters: it fails the letter share only because its non-letters are digits,
+    # which is tabular content, not the symbol noise the share test guards against (issue 17)
+    alnum = sum(1 for c in chars if c.isalnum())
+    if bad / len(chars) > MAX_BAD_SHARE or (letters / len(chars) < MIN_LETTER_SHARE
+                                            and alnum / len(chars) < MIN_ALNUM_SHARE):
         return "untrusted"
     if letters >= STOPWORD_CHECK_FROM:
         words = re.findall(r"[^\W\d_]+", text.lower())
