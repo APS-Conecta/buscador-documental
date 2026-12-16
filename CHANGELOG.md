@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The meaning search says it is not enabled when it lacks a profile or validation, not that the service is down (#20).
 - The search page, a result's details, the «Texto reconocido» tab, the search's messages and the admin page speak in «tú» (#152).
 
 ## [0.1.1] - 2026-12-08
