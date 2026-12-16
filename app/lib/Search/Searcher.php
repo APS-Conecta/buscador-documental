@@ -145,7 +145,12 @@ class Searcher {
 		if ($mode !== 'exacta' && !$operators) {
 			$exact = !$this->candidates->hasAnnIndex($profile['gen'])
 				|| $this->candidates->accessibleFiles($set, $filters, $this->vectors->exactScanFiles()) < $this->vectors->exactScanFiles();
-			$semantic = self::gateVector($this->candidates->significado($vector, $profile['gen'], $set, $filters, self::CAP, $exact));
+			$semantic = $this->candidates->significado($vector, $profile['gen'], $set, $filters, self::CAP, $exact);
+			// The gate guards the fusion, not the ranking: significado mode has no keyword leg to fall back on, so it keeps the
+			// ranked top-k however far its hits are (the e2e stub's bag-of-word distances sit past the ceiling by design).
+			if ($mode === 'mixta') {
+				$semantic = self::gateVector($semantic);
+			}
 		}
 		$ranked = match ($mode) {
 			'exacta' => $keyword,

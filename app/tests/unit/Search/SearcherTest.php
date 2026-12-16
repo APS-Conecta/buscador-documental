@@ -390,7 +390,7 @@ class SearcherTest extends TestCase {
 		$this->assertSame($keyword, $this->ids($hybrid), 'no semantic hit qualifies: hybrid equals the lexical ranking');
 		$this->assertSame(['exacta', 'significado'], array_column($this->seen, 0), 'the vector leg still runs and comes back empty');
 		$semantic = $this->searcher()->search('b', $this->req(['mode' => 'significado']));
-		$this->assertSame([], $this->ids($semantic), 'a semantic search with no qualifying hit returns no result');
+		$this->assertSame([4, 5, 6], $this->ids($semantic), 'pure semantic mode ranks its vector leg without the hybrid gate');
 	}
 
 	public function testTheCeilingKeepsHitsJustUnderAndAtItAndDropsWhatIsFarther(): void {
