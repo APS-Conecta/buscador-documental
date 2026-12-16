@@ -42,6 +42,8 @@ class SearcherTest extends TestCase {
 	private array $seen = [];
 	private bool $semantic = true;
 	private ?array $queryVector = [1.0, 0.0, 0.0];
+	/** times the query embedding ran, so a test can prove the vector leg was bypassed */
+	private int $embeds = 0;
 	private int $accessible = 50;
 	private bool $ann = true;
 	/** @var array<int, list<Node>|\Throwable> */
@@ -117,7 +119,10 @@ class SearcherTest extends TestCase {
 		$state->method('embedTimeoutMs')->willReturn(1500);
 
 		$embed = $this->createMock(EmbedClient::class);
-		$embed->method('embedQuery')->willReturnCallback(fn () => $this->queryVector);
+		$embed->method('embedQuery')->willReturnCallback(function (): ?array {
+			$this->embeds++;
+			return $this->queryVector;
+		});
 
 		$hits = $this->createMock(HitBuilder::class);
 		$hits->method('build')->willReturnCallback(static function (string $q, array $alt, array $survivors): array {
@@ -325,7 +330,7 @@ class SearcherTest extends TestCase {
 
 	public function testAFullKeywordWindowCapsOnlyTheKeywordMode(): void {
 		$this->corpus(3);
-		$this->vectorRows = [['file_id' => 1, 'chunk_id' => 10]];
+		$this->vectorRows = [['file_id' => 1, 'chunk_id' => 10, 'd' => 0.1]];
 		$this->windowFull = true;
 		$capped = fn (string $mode): bool => $this->searcher()->search('b', $this->req(['mode' => $mode]))['page']['capped'];
 		$this->assertTrue($capped('exacta'));
@@ -339,7 +344,7 @@ class SearcherTest extends TestCase {
 		$this->corpus(6);
 		$this->nodes[7] = [$this->node('Informes')];                              // folder 7 is readable by this person (see the folder filter)
 		$this->keywordRows = [['file_id' => 1, 'chunk_id' => 10], ['file_id' => 2, 'chunk_id' => 20], ['file_id' => 3, 'chunk_id' => 30]];
-		$this->vectorRows = [['file_id' => 3, 'chunk_id' => 31], ['file_id' => 4, 'chunk_id' => 40], ['file_id' => 1, 'chunk_id' => 11]];
+		$this->vectorRows = [['file_id' => 3, 'chunk_id' => 31, 'd' => 0.1], ['file_id' => 4, 'chunk_id' => 40, 'd' => 0.15], ['file_id' => 1, 'chunk_id' => 11, 'd' => 0.2]];
 		$s = $this->searcher();
 		$out = $s->search('b', $this->req(['mode' => 'mixta', 'filters' => ['types' => ['pdf'], 'folder_id' => 7]]));
 		$this->assertSame([1, 3, 2, 4], $this->ids($out), 'files in both legs first, ties by id');
@@ -355,7 +360,7 @@ class SearcherTest extends TestCase {
 
 	public function testOnlyTheKeywordModeRelaxesToOr(): void {
 		$this->corpus(3);
-		$this->vectorRows = [['file_id' => 1, 'chunk_id' => 10]];
+		$this->vectorRows = [['file_id' => 1, 'chunk_id' => 10, 'd' => 0.1]];
 		$this->searcher()->search('b', $this->req(['mode' => 'exacta']));
 		$this->assertNull($this->seen[0][1][4], 'exacta: relax when the strict pass is thin');
 		$this->seen = [];
@@ -365,10 +370,87 @@ class SearcherTest extends TestCase {
 
 	public function testSignificadoUsesOnlyTheVectorLeg(): void {
 		$this->corpus(3);
-		$this->vectorRows = [['file_id' => 3, 'chunk_id' => 30], ['file_id' => 1, 'chunk_id' => 10]];
+		$this->vectorRows = [['file_id' => 3, 'chunk_id' => 30, 'd' => 0.1], ['file_id' => 1, 'chunk_id' => 10, 'd' => 0.15]];
 		$out = $this->searcher()->search('b', $this->req(['mode' => 'significado']));
 		$this->assertSame([3, 1], $this->ids($out));
 		$this->assertSame(['significado'], array_column($this->seen, 0));
+	}
+
+	public function testVectorHitsBeyondTheCeilingNeverReachTheFusionAndHybridEqualsTheKeywordRanking(): void {
+		$this->corpus(6);
+		$this->keywordRows = array_slice($this->keywordRows, 0, 3);        // files 4-6 are readable, but only the vector leg returns them
+		$this->vectorRows = [
+			['file_id' => 4, 'chunk_id' => 40, 'd' => 0.5],
+			['file_id' => 5, 'chunk_id' => 50, 'd' => 0.55],
+			['file_id' => 6, 'chunk_id' => 60, 'd' => 0.6],
+		];
+		$keyword = $this->ids($this->searcher()->search('b', $this->req(['mode' => 'exacta'])));
+		$this->seen = [];
+		$hybrid = $this->searcher()->search('b', $this->req(['mode' => 'mixta']));
+		$this->assertSame($keyword, $this->ids($hybrid), 'no semantic hit qualifies: hybrid equals the lexical ranking');
+		$this->assertSame(['exacta', 'significado'], array_column($this->seen, 0), 'the vector leg still runs and comes back empty');
+		$semantic = $this->searcher()->search('b', $this->req(['mode' => 'significado']));
+		$this->assertSame([], $this->ids($semantic), 'a semantic search with no qualifying hit returns no result');
+	}
+
+	public function testTheCeilingKeepsHitsJustUnderAndAtItAndDropsWhatIsFarther(): void {
+		$this->corpus(4);
+		$this->keywordRows = array_slice($this->keywordRows, 0, 1);        // files 2-4 are readable, but only the vector leg returns them
+		$this->vectorRows = [
+			['file_id' => 2, 'chunk_id' => 20, 'd' => 0.41],
+			['file_id' => 3, 'chunk_id' => 30, 'd' => 0.42],
+			['file_id' => 4, 'chunk_id' => 40, 'd' => 0.43],
+		];
+		$out = $this->searcher()->search('b', $this->req(['mode' => 'mixta']));
+		$this->assertSame([1, 2, 3], $this->ids($out), '0.41 and 0.42 qualify; a hit farther than the ceiling does not');
+	}
+
+	public function testTheBandKeepsOnlyTheCloseHitOutOfATailOfMediocreMatches(): void {
+		$this->corpus(6);
+		$this->keywordRows = array_slice($this->keywordRows, 0, 1);        // files 2-6 are readable, but only the vector leg returns them
+		$this->vectorRows = [
+			['file_id' => 2, 'chunk_id' => 20, 'd' => 0.2],
+			['file_id' => 3, 'chunk_id' => 30, 'd' => 0.31],
+			['file_id' => 4, 'chunk_id' => 40, 'd' => 0.32],
+			['file_id' => 5, 'chunk_id' => 50, 'd' => 0.33],
+			['file_id' => 6, 'chunk_id' => 60, 'd' => 0.4],
+		];
+		$out = $this->searcher()->search('b', $this->req(['mode' => 'mixta']));
+		$this->assertSame([1, 2, 3, 4], $this->ids($out), 'only hits within the band of the best distance reach the fusion');
+		$this->vectorRows = [
+			['file_id' => 2, 'chunk_id' => 20, 'd' => 0.2],
+			['file_id' => 3, 'chunk_id' => 30, 'd' => 0.35],
+			['file_id' => 4, 'chunk_id' => 40, 'd' => 0.4],
+		];
+		$out = $this->searcher()->search('b', $this->req(['mode' => 'mixta']));
+		$this->assertSame([1, 2], $this->ids($out), 'one strong match: the mediocre tail is cut');
+	}
+
+	public function testQuotedAndNegatedQueriesRunTheKeywordLegAloneInHybridMode(): void {
+		$this->corpus(4);
+		$this->keywordRows = array_slice($this->keywordRows, 0, 3);        // file 4 is readable, but only the vector leg returns it
+		$this->vectorRows = [['file_id' => 4, 'chunk_id' => 40, 'd' => 0.1]];
+		foreach (['"Resolución Exenta 412"', 'informes -confidenciales'] as $query) {
+			$this->seen = [];
+			$this->embeds = 0;
+			$out = $this->searcher()->search('b', $this->req(['mode' => 'mixta', 'query' => $query]));
+			$this->assertSame([1, 2, 3], $this->ids($out), 'the vector hit never reaches the fusion: ' . $query);
+			$this->assertSame(['exacta'], array_column($this->seen, 0), 'the vector leg is bypassed: ' . $query);
+			$this->assertSame(0, $this->embeds, 'no embedding is spent: ' . $query);
+		}
+	}
+
+	public function testQueriesWithoutPrecisionOperatorsKeepTheVectorLegAndSoDoesPureSemanticMode(): void {
+		$this->corpus(2);
+		$this->keywordRows = array_slice($this->keywordRows, 0, 1);        // file 2 is readable, but only the vector leg returns it
+		$this->vectorRows = [['file_id' => 2, 'chunk_id' => 20, 'd' => 0.1]];
+		$this->searcher()->search('b', $this->req(['mode' => 'mixta', 'query' => 'CIE-10']));
+		$this->assertSame(['exacta', 'significado'], array_column($this->seen, 0), 'a hyphen inside a word is not a negation');
+		$this->assertSame(1, $this->embeds);
+		$this->seen = [];
+		$this->searcher()->search('b', $this->req(['mode' => 'significado', 'query' => '"Resolución Exenta 412"']));
+		$this->assertSame(['significado'], array_column($this->seen, 0), 'pure semantic mode keeps its own leg');
+		$this->assertSame(2, $this->embeds);
 	}
 
 	public function testGlossaryAlternativesReachTheKeywordLegButNotTheVectorOne(): void {
@@ -397,7 +479,7 @@ class SearcherTest extends TestCase {
 
 	public function testExactScanIsUsedBelowTheThresholdOrWithoutAnIndex(): void {
 		$this->corpus(3);
-		$this->vectorRows = [['file_id' => 1, 'chunk_id' => 10]];
+		$this->vectorRows = [['file_id' => 1, 'chunk_id' => 10, 'd' => 0.1]];
 		foreach ([[10, true, true], [5000, true, false], [5000, false, true]] as [$accessible, $ann, $expectExact]) {
 			$this->seen = [];
 			$this->accessible = $accessible;
