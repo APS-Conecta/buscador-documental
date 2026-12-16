@@ -11,6 +11,30 @@ import pdfocr
 
 KEY = "hemoglobina glicosilada"
 NATIVE = "La paciente fue derivada a nutricion y control en tres meses"
+# Issue 17: born-digital clinical and statistical tables are mostly digits, so their letter share sits under
+# MIN_LETTER_SHARE; their digits and function words are valid tabular content, not layer debris.
+CLINICAL_TABLE = "\n".join([
+    "Resultados de laboratorio de los pacientes de la unidad, semana 34:",
+    "Ficha  Edad  HbA1c  Glucosa  Colesterol  Triglicéridos  IMC",
+    "12.345  45  6,8  98  185  140  27,4",
+    "12.346  52  7,2  105  201  165  29,1",
+    "12.347  61  5,9  92  178  132  25,8",
+    "12.348  38  8,4  132  224  198  31,6",
+    "12.349  57  6,2  96  182  145  26,9",
+])
+STATS_TABLE = "\n".join([
+    "Región  Casos 2024  Casos 2023  Tasa 2024  Variación",
+    "Tarapacá  1.234  1.198  45,6  +2,1",
+    "Antofagasta  2.345  2.401  51,2  -1,3",
+    "Atacama  876  854  38,9  +0,7",
+    "Coquimbo  1.567  1.502  42,3  -0,4",
+    "Valparaíso  3.456  3.512  55,8  +1,9",
+    "O'Higgins  1.890  1.922  47,6  -2,2",
+    "Maule  2.012  1.987  44,1  +0,3",
+    "Biobío  2.789  2.845  49,5  -1,1",
+    "Araucanía  1.456  1.410  41,8  +2,4",
+    "Los Lagos  1.678  1.655  43,2  -0,8",
+])
 
 
 @pytest.fixture
@@ -38,6 +62,10 @@ def has(text, words=KEY):
     ("#@!$%^&*()_+{}|:<>?~" * 6, "untrusted"),
     ("��� xx �" * 10, "untrusted"),
     ("qzxv wjkp bnmt rtyu plkj hgfd sdfg" * 5, "untrusted"),
+    ("qzxv wjkp bnmt 612934 580271 934682 158340 726195" * 4, "untrusted"),   # digits never mask gibberish words
+    ("12.345 6,8 98 185 140 27,4" * 3, "native"),      # a table's continuation page: digits carry the content
+    ("x12345#*#*" * 6, "native"),                      # alnum share exactly at MIN_ALNUM_SHARE
+    ("x1234#*#*#" * 6, "untrusted"),                   # alnum share just under it: symbol noise, not a table
 ])
 def test_classify(text, expected):
     assert pdfocr.classify(text) == expected
@@ -45,6 +73,13 @@ def test_classify(text, expected):
 
 def test_short_but_real_text_is_native():
     assert pdfocr.classify("Página 3 de 10") == "native"
+
+
+def test_numeric_heavy_born_digital_tables_are_native():
+    """Issue 17: a lab or statistical table holds mostly digits, so classify() judged it by letter share alone and
+    threw its exact text away for OCR output."""
+    assert pdfocr.classify(CLINICAL_TABLE) == "native"
+    assert pdfocr.classify(STATS_TABLE) == "native"
 
 
 # ---- image-dominated pages ----
@@ -62,6 +97,14 @@ def test_native_pages_are_kept_without_ocr(tmp_path, monkeypatch):
     out = pdfocr.run(pdf)
     assert out["source"] == ["layer", "layer"] and out["conf"] == [None, None]
     assert "derivada a nutricion" in out["pages"][0]
+
+
+def test_a_numeric_heavy_table_page_is_kept_from_its_layer_without_ocr(tmp_path, monkeypatch):
+    """Issue 17: --force-ocr on a born-digital numeric table replaced exact decimals with Tesseract output."""
+    monkeypatch.setattr(pdfocr, "ocr_page", lambda *a, **k: pytest.fail("no OCR for a born-digital numeric table"))
+    out = pdfocr.run(fx.pdf_text(tmp_path / "t.pdf", text=CLINICAL_TABLE, pages=1))
+    assert out["source"] == ["layer"] and out["conf"] == [None]
+    assert "6,8" in out["pages"][0] and "27,4" in out["pages"][0]
 
 
 def test_scanned_page_is_ocrd_with_confidence(tmp_path):
