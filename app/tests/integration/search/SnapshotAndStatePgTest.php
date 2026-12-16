@@ -107,12 +107,18 @@ class SnapshotAndStatePgTest extends DbTestCase {
 		$db = $this->db();
 		$settings = new Settings($db);
 		$state = new VectorState($db, $settings);
-		$this->assertSame([2000, 1500], [$state->exactScanFiles(), $state->embedTimeoutMs()]);
+		$this->assertSame([2000, 1500, 60.0], [$state->exactScanFiles(), $state->embedTimeoutMs(), $state->uncertainBelow()]);
 		$settings->set('exact_scan_files', '500');
 		$settings->set('embed_timeout_ms', '800');
-		$this->assertSame([500, 800], [$state->exactScanFiles(), $state->embedTimeoutMs()]);
+		$settings->set('uncertain_below', '70');
+		$this->assertSame([500, 800, 70.0], [$state->exactScanFiles(), $state->embedTimeoutMs(), $state->uncertainBelow()]);
 		$settings->set('exact_scan_files', 'many');
 		$settings->set('embed_timeout_ms', '-5');
-		$this->assertSame([2000, 1500], [$state->exactScanFiles(), $state->embedTimeoutMs()]);
+		$settings->set('uncertain_below', '0');
+		$this->assertSame([2000, 1500, 60.0], [$state->exactScanFiles(), $state->embedTimeoutMs(), $state->uncertainBelow()]);
+		$settings->set('uncertain_below', '1');
+		$this->assertSame(1.0, $state->uncertainBelow(), 'the lowest accepted confidence');
+		$settings->set('uncertain_below', '99');
+		$this->assertSame(99.0, $state->uncertainBelow(), 'the highest accepted confidence');
 	}
 }

@@ -11,6 +11,7 @@ use OCA\BuscadorDocumental\Audit\Pseudonyms;
 use OCA\BuscadorDocumental\Db\IndexDb;
 use OCA\BuscadorDocumental\Scope\ScopeRules;
 use OCA\BuscadorDocumental\Scope\Settings;
+use OCA\BuscadorDocumental\Search\VectorState;
 use OCA\BuscadorDocumental\Status\Reindexer;
 use OCA\BuscadorDocumental\Tests\unit\Search\Doubles\ScriptedRecheck;
 use OCA\BuscadorDocumental\Tests\unit\Search\Doubles\TreeChecker;
@@ -225,6 +226,19 @@ class UiServicesTest extends DbTestCase {
 		$this->indexed(31, 'e1', 'texto borroso', 20.0);
 		$out = $this->fileText()->text('alice', 31);
 		$this->assertTrue($out['pages'][0]['uncertain']);
+	}
+
+	public function testTheTabFlagsUncertaintyWithTheThresholdTheSearchSideResolves(): void {
+		$db = $this->db();
+		$settings = new Settings($db);
+		$state = new VectorState($db, $settings);
+		// A stored value the validation rejects must not make the tab disagree with the search side, which falls back to 60.
+		foreach ([['junk', 41, 20.0, true], ['150', 42, 88.0, false]] as [$stored, $id, $conf, $uncertain]) {
+			$settings->set('uncertain_below', $stored);
+			$this->indexed($id, 'e1', 'texto', $conf);
+			$this->assertSame($uncertain, $conf < $state->uncertainBelow(), "the search side, with '$stored' stored");
+			$this->assertSame($uncertain, $this->fileText()->text('alice', $id)['pages'][0]['uncertain'], "the Files tab, with '$stored' stored");
+		}
 	}
 
 	public function testTruncationIsReportedForTooManyPagesAndTheTextIsCutInTheDatabase(): void {
