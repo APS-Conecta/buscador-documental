@@ -2,6 +2,7 @@
 """The supervisor/parser protocol: files in a shared directory, one child per job, process group killed on timeout."""
 import json
 import os
+import stat
 import sys
 import tempfile
 import threading
@@ -392,17 +393,41 @@ def test_a_fifo_in_the_request_directory_gets_an_error_answer(work):
 
 
 # ---------- issue 97: a directory left at a cleanup name never blocks the answer ----------
-@pytest.mark.parametrize("planted", [
-    "os.mkdir(sys.argv[2])",
-    "os.unlink(sys.argv[2] + '.err'); os.mkdir(sys.argv[2] + '.err')",
-    "os.mkdir(sys.argv[2] + '.extra')",
+# a mode-000 tree that also holds a symlink: TARGET is filled per case with the directory the link points at
+TREE_WITH_LINK = ("os.mkdir(sys.argv[2]); os.mkdir(sys.argv[2] + '/sub'); os.symlink(TARGET, sys.argv[2] + '/sub/link');"
+                  "os.chmod(sys.argv[2] + '/sub', 0); os.chmod(sys.argv[2], 0)")
+
+
+@pytest.mark.parametrize("planted,target_owner", [
+    ("os.mkdir(sys.argv[2])", None),
+    ("os.unlink(sys.argv[2] + '.err'); os.mkdir(sys.argv[2] + '.err')", None),
+    ("os.mkdir(sys.argv[2] + '.extra')", None),
     # umask 0o777: a tree even its owner cannot list, so a plain rmtree fails under the image's non-root uid
-    "os.mkdir(sys.argv[2]); os.mkdir(sys.argv[2] + '/sub'); os.chmod(sys.argv[2] + '/sub', 0); os.chmod(sys.argv[2], 0)",
-], ids=["result", "stderr-sidecar", "budget-sidecar", "mode-000-tree"])
-def test_a_directory_at_a_cleanup_name_still_answers_the_request(work, tmp_path, planted):
+    ("os.mkdir(sys.argv[2]); os.mkdir(sys.argv[2] + '/sub'); os.chmod(sys.argv[2] + '/sub', 0); os.chmod(sys.argv[2], 0)", None),
+    # the tree above with a symlink to a directory outside the volume that this uid owns: os.walk lists the
+    # link among the dirs and os.chmod follows it, so the denied-bits pass must skip the link
+    (TREE_WITH_LINK, "uid-owned"),
+    # the same tree with the link at a foreign-owned directory (the image's root): a chmod through the link
+    # raises, so only the pass skipping links keeps serve_once answering
+    (TREE_WITH_LINK, "foreign"),
+], ids=["result", "stderr-sidecar", "budget-sidecar", "mode-000-tree",
+        "mode-000-tree-owned-link", "mode-000-tree-foreign-link"])
+def test_a_directory_at_a_cleanup_name_still_answers_the_request(work, tmp_path, planted, target_owner):
     """A compromised child can leave a directory where cleanup expects a file — even one whose permission bits deny
-    the owner, since the child runs under the parser's own uid. The request is answered once with an error, the
-    request files are removed, and the work volume holds only the answer (issue 97)."""
+    the owner, since the child runs under the parser's own uid, and even one holding a symlink to a directory
+    outside the volume, uid-owned or foreign: the pass that clears the denied bits skips the link, so the target
+    keeps its mode. The request is answered once with an error, the request files are removed, and the work
+    volume holds only the answer (issue 97)."""
+    target = mode_before = None
+    if target_owner:                   # a directory no cleanup name reaches: a sibling of in/ and out/
+        if target_owner == "uid-owned":
+            target = str(tmp_path / "elsewhere")
+            os.mkdir(target)
+            os.chmod(target, 0o500)    # the mode the denied-bits pass must not widen
+        else:                          # the image's root directory: foreign-owned for the parser's uid 10001
+            target = "/"
+        mode_before = stat.S_IMODE(os.stat(target).st_mode)
+        planted = planted.replace("TARGET", repr(target))
     runs = tmp_path / "runs"
     open(os.path.join(work, "in", "j97.bin"), "wb").write(b"%PDF")
     json.dump({"kind": "pdf", "input": "x", "timeout": 5}, open(os.path.join(work, "in", "j97.req.json"), "w"))
@@ -414,6 +439,9 @@ def test_a_directory_at_a_cleanup_name_still_answers_the_request(work, tmp_path,
     assert os.listdir(os.path.join(work, "in")) == [], "the request and input are removed"
     assert os.listdir(os.path.join(work, "out")) == ["j97.json"], "the directory the child left goes with the staging files"
     assert runs.read_text() == "x", "the child ran exactly once"
+    if target:
+        assert stat.S_IMODE(os.stat(target).st_mode) == mode_before, \
+            "the symlink's target outside the volume keeps its mode"
 
 
 def test_a_directory_at_the_answer_name_is_refused_and_removed(work, tmp_path):
