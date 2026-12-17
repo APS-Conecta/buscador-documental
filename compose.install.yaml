@@ -89,7 +89,7 @@ services:
     environment: {BD_WORK: /work, OMP_THREAD_LIMIT: "1"}
     volumes: [bd_work:/work]
     healthcheck:
-      test: ["CMD-SHELL", "find /tmp/ready -mmin -1 | grep -q ."]
+      test: ["CMD-SHELL", "find /tmp/ready -mmin -1 | grep -q ."]   # refreshed on every loop pass and on every budget poll while a child runs: a long parse stays healthy, a wedged parser goes unhealthy
       interval: 2s
       retries: 30
 
