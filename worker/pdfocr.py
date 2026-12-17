@@ -176,8 +176,10 @@ def run(path: str, layer: list = None, announce=None) -> dict:
             return {"pages": [text], "conf": [page_confidence(out, tmp)], "source": ["ocr"]}
         layer = layer if layer is not None else _layer_texts(path)
         with pikepdf.open(path) as pdf:         # one parse for the whole run: scan flags below, page extraction in the loop
+            import extract
+            extract.require_page_aligned(layer, len(pdf.pages))   # issue 100: never zip a short layer or index past the end
             heavy = _image_heavy(pdf)
-            kinds = [classify(t, heavy[i] if i < len(heavy) else False) for i, t in enumerate(layer)]
+            kinds = [classify(t, h) for t, h in zip(layer, heavy)]
             if announce is not None:
                 announce(OCR_PAGE_SECONDS * sum(k != "native" for k in kinds))
             for i, (text, kind) in enumerate(zip(layer, kinds)):

@@ -193,6 +193,30 @@ def test_the_source_pdf_is_opened_once_no_matter_how_many_pages_need_ocr(tmp_pat
     assert opens == [pdf]                                            # one open, not one per page
 
 
+def test_a_page_tree_pypdf_counts_one_page_fewer_never_drops_a_page(tmp_path, monkeypatch):
+    """Issue 100: the text layer held one entry fewer than pikepdf's page list, so run() silently dropped the
+    trailing pages of the document with no skip reason."""
+    import pikepdf
+    monkeypatch.setattr(pdfocr, "ocr_page", lambda *a, **k: pytest.fail("native pages are not OCR'd"))
+    monkeypatch.setattr(pdfocr, "page_confidence", lambda *a, **k: 50.0)
+    p = fx.pdf_miscounted_kid(tmp_path / "m.pdf")
+    with pikepdf.open(p) as pdf:
+        n = len(pdf.pages)
+    out = pdfocr.run(p)
+    assert len(out["pages"]) == len(out["conf"]) == len(out["source"]) == n
+    assert out["source"] == ["layer"] * n and out["conf"] == [None] * n
+
+
+@pytest.mark.parametrize("layer", [["", ""], ["", "", "", ""]], ids=["short", "long"])
+def test_a_layer_that_miscounts_the_pages_is_corrupt_before_any_ocr(tmp_path, monkeypatch, layer):
+    """Issue 100: a layer shorter than pikepdf's page list silently truncated the run's answer, while a longer one
+    indexed a page that does not exist and failed the job as `internal`."""
+    import extract
+    monkeypatch.setattr(pdfocr, "ocr_page", lambda *a, **k: pytest.fail("no OCR before the layer is checked"))
+    with pytest.raises(extract.Corrupt):
+        pdfocr.run(fx.pdf_text(tmp_path / "m.pdf", pages=3), layer=layer)
+
+
 def test_each_ocrd_page_frees_its_scratch_before_the_next_page(tmp_path, monkeypatch, scratch):
     """Issue 47: every OCR'd page's in.pdf, out.pdf, sidecar and PNG stayed until the whole document was done, so a
     long grey scan ran the parser's 512 MB tmpfs out of space part-way through."""
