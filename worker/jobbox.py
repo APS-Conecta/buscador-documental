@@ -46,7 +46,7 @@ def purge(work: str) -> None:
     for d in ("in", "out"):
         for name in os.listdir(os.path.join(work, d)):
             try:
-                os.unlink(os.path.join(work, d, name))
+                _unlink(os.path.join(work, d, name))
             except OSError:
                 pass
 
@@ -58,11 +58,36 @@ def _check_id(job_id: str) -> str:
 
 
 def _unlink(*paths: str) -> None:
+    """The one removal rule for the work volume: whatever entry is at a name goes — a regular file, the link itself,
+    a FIFO, or a directory tree — without following symlinks: `os.lstat` decides the type, `shutil.rmtree` refuses a
+    symlink and never follows one inside the tree. A name that is already gone is fine; any other error propagates."""
     for p in paths:
         try:
-            os.unlink(p)
+            if stat.S_ISDIR(os.lstat(p).st_mode):
+                _rmtree(p)
+            else:
+                os.unlink(p)
         except FileNotFoundError:
             pass
+
+
+def _rmtree(p: str) -> None:
+    """`shutil.rmtree` for a tree this uid owns: the tree's planter — a child of this parser — runs under the same
+    uid, so it can leave directories carrying no permission bits (umask 0o777), which a plain rmtree cannot even
+    list under the image's non-root uid 10001. Each real directory gets the owner's rwx back, top down, and the
+    removal is retried; a tree holding a real directory this uid does not own fails as a plain rmtree would.
+    A symlink to a directory lands in `os.walk`'s `dirs` too, and `os.chmod` follows a link, so the pass skips
+    links: `shutil.rmtree` removes the link itself, its target outside the tree keeps its mode, and a
+    foreign-owned target cannot stop the removal."""
+    try:
+        shutil.rmtree(p)
+    except PermissionError:
+        os.chmod(p, 0o700)
+        for root, dirs, _ in os.walk(p):
+            for name in dirs:
+                if not os.path.islink(os.path.join(root, name)):
+                    os.chmod(os.path.join(root, name), 0o700)
+        shutil.rmtree(p)
 
 
 def _create(path: str, mode: str = "w"):
