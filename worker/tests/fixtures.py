@@ -259,3 +259,18 @@ def many_sheets_xlsx(path, n):
         wb.create_sheet(f"s{i}").append([i])
     wb.save(path)
     return str(path)
+
+
+def pdf_miscounted_kid(path, pages=3):
+    """Issue 100: the page tree's last kid is typed /Annot. qpdf (pikepdf) counts it as a page while pypdf skips it,
+    so pypdf's text layer holds one entry fewer than pikepdf's page count. The mistyped kid survives this fixture's
+    own save (it is set in memory before saving), but pikepdf repairs /Type back to /Page when it reopens the file,
+    and a save of the reopened file writes the repaired page tree — the repair extract's normalized-copy fallback
+    relies on."""
+    buf = io.BytesIO()
+    pdf_text(buf, pages=pages)
+    buf.seek(0)
+    with pikepdf.open(buf) as pdf:
+        pdf.pages[-1].Type = pikepdf.Name.Annot
+        pdf.save(path)
+    return str(path)
