@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Pull loop: claim_job -> meta -> content -> OCR -> placeholder chunker -> write_result.
 
-The worker connects to Postgres as the bd_worker role, which can only execute claim_job, heartbeat, write_result and
-fail_job. File bytes come from the app's worker channel, never from a path."""
+The worker connects to Postgres as the bd_worker role, which can execute only the worker functions that
+app/tests/integration/db/WorkerPrivilegeTest.php enumerates (A-SEC-4). File bytes come from the app's worker channel,
+never from a path."""
 import json
 import logging
 import math
@@ -351,7 +352,8 @@ def main():
         embedder = embed.Embedder(os.environ["BD_EMBED_URL"], token=token, batch=EMBED_BATCH)
     with psycopg.connect(dsn, autocommit=True) as conn:
         check_schema(conn)
-        low_disk = False
+        # Unknown at start: the first pass re-syncs the note, so a restart clears a persisted pause (issue 30).
+        low_disk = None
         while True:
             low_disk = check_disk(conn, low_disk)
             if low_disk:

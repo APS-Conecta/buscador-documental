@@ -427,6 +427,19 @@ def test_the_loop_records_the_pause_and_claims_nothing_below_the_floor(monkeypat
     assert notes(conn) == [("low_disk",)]
 
 
+def test_a_restart_on_a_recovered_volume_clears_the_persisted_pause_note(monkeypatch):
+    """Issue 30: a note the previous run persisted must not outlive a restart while space is back."""
+    conn = LoopConn()
+    monkeypatch.setattr(main.psycopg, "connect", lambda *a, **k: conn)
+    monkeypatch.setattr(main, "run_once", lambda *a, **k: 0)
+    monkeypatch.setattr(main.shutil, "disk_usage", free_bytes(main.LOW_DISK_FLOOR * 2))
+    monkeypatch.setattr(sys, "argv", ["main", "--once"])
+    for k in ("BD_DB_DSN", "BD_WORKER_ID", "BD_BASE_URL", "BD_WORKER_SECRET"):
+        monkeypatch.setenv(k, "x")
+    main.main()
+    assert notes(conn) == [(None,)]
+
+
 def test_the_loop_resumes_claiming_once_space_returns(monkeypatch):
     conn, claimed, sleeps = LoopConn(), [], []
     free = iter([main.LOW_DISK_FLOOR - 1, main.LOW_DISK_FLOOR * 2])
