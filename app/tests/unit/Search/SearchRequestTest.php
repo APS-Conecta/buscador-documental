@@ -72,6 +72,11 @@ class SearchRequestTest extends TestCase {
 		$this->assertSame("informaci\xC3\xB3n m\xC3\xA1s", $r->query);
 	}
 
+	public function testAQueryThatCannotBeNormalizedKeepsItsBytes(): void {
+		$raw = "plan \xF0\x9F";
+		$this->assertSame($raw, SearchRequest::fromArray(['query' => $raw])->query);
+	}
+
 	/** @dataProvider rejected */
 	public function testBadInputIsRefusedWithASpanishMessage(array $body, string $needle): void {
 		try {

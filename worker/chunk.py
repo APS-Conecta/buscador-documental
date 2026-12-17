@@ -11,6 +11,7 @@ Tokens are counted conservatively as max(1.3 x words, characters / 4) until the 
 The header regexes are adapted from the legal-corpus converter in the org's Databases/Legal tooling."""
 import math
 import re
+import unicodedata
 
 CHUNKER_VER = "struct-2"
 MAX_CHUNKS = 2000
@@ -51,8 +52,9 @@ _SURROGATES = re.compile("[\ud800-\udfff]")
 
 
 def clean(text: str) -> str:
-    """jsonb rejects NUL, and PostgreSQL rejects a lone UTF-16 surrogate (a malformed PDF string can produce one)."""
-    return _SURROGATES.sub("\ufffd", text.replace("\x00", ""))
+    """jsonb rejects NUL, and PostgreSQL rejects a lone UTF-16 surrogate (a malformed PDF string can produce one). NFC first:
+    macOS uploads arrive decomposed (NFD), and the section and article regexes below match precomposed accents."""
+    return _SURROGATES.sub("\ufffd", unicodedata.normalize("NFC", text).replace("\x00", ""))
 
 
 def tokens(s: str) -> int:
