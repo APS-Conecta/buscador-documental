@@ -21,11 +21,12 @@ class FileIndexerTest extends DbTestCase {
 	/** @var list<int> */
 	private array $ancestors = [3, 1];
 	private string $mime = 'application/pdf';
+	private string $name = 'a.pdf';
 	private ?string $owner = 'a';
 
 	private function indexer(): FileIndexer {
 		$facts = $this->createMock(FileFactsSource::class);
-		$facts->method('load')->willReturnCallback(fn (int $id): FileFacts => new FileFacts($id, 'a.pdf', $this->mime, 1, $this->etag, $this->owner, $this->shares, [], [], false, 7, $this->ancestors));
+		$facts->method('load')->willReturnCallback(fn (int $id): FileFacts => new FileFacts($id, $this->name, $this->mime, 1, $this->etag, $this->owner, $this->shares, [], [], false, 7, $this->ancestors));
 		$exclusion = $this->createMock(ExclusionChecker::class);
 		$exclusion->method('isExcluded')->willReturn(false);
 		$db = new IndexDb($this->connection($this->app()));
@@ -120,5 +121,12 @@ class FileIndexerTest extends DbTestCase {
 		$this->owner = 'b';                                                  // the file changed hands
 		$this->indexer()->enqueue(60);
 		$this->assertSame('b', $read(60));
+	}
+
+	public function testAFileNameIsStoredAsNfc(): void {
+		$this->name = "informacio\xCC\x81n ma\xCC\x81s.pdf";
+		$this->indexer()->enqueue(70);
+		$name = (string)$this->app()->query('SELECT name FROM aps_search.file_meta WHERE file_id = 70')->fetchColumn();
+		$this->assertSame("informaci\xC3\xB3n m\xC3\xA1s.pdf", $name);
 	}
 }

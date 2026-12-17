@@ -132,6 +132,11 @@ def test_nul_characters_are_removed():
     assert chunk.clean("a\x00b\x00") == "ab"
 
 
+def test_text_is_normalized_to_nfc():
+    # A macOS upload arrives decomposed (NFD); NFC first, or the section regexes miss their headers.
+    assert chunk.clean("T\u00edtulo 1.- informacio\u0301n") == "T\u00edtulo 1.- informaci\u00f3n"
+
+
 def test_overlap_is_shared_only_inside_an_article():
     a = " ".join(f"Alfa{i} es una oración con contenido propio." for i in range(120))
     b = " ".join(f"Beta{i} es otra oración con contenido propio." for i in range(120))

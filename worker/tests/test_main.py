@@ -176,6 +176,15 @@ def test_answers_without_confidence_still_index(monkeypatch):
     assert rows == [{"page_no": 1, "text": "uno", "ocr_conf": None, "source": "ocr"}]
 
 
+def test_page_text_reaches_the_index_as_nfc(monkeypatch):
+    import json
+    monkeypatch.setattr(main, "parse", lambda *a: {"status": "ok", "pages": ["informacio\u0301n"]})
+    conn = FakeConn()
+    assert run(conn, FakeApi()) == "indexed"
+    rows = json.loads([c for c in conn.calls if "write_result" in c[0]][0][1][4])
+    assert rows[0]["text"] == "informaci\u00f3n"
+
+
 # ---------- S2 review fixes: a bad answer never kills the worker ----------
 BAD_ANSWERS = [
     [], "x", None, {"status": "ok"}, {"status": "ok", "pages": "text"}, {"status": "ok", "pages": [1, 2]},

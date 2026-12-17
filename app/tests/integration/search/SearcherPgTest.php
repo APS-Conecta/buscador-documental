@@ -124,6 +124,22 @@ class SearcherPgTest extends DbTestCase {
 		}
 	}
 
+	public function testAnAccentedStopWordDoesNotKeepDocumentsOutOfTheResults(): void {
+		$this->boot();
+		// 26 documents match the strict form of the query (at or above THIN, so the OR relaxation never runs);
+		// the last one holds the words without the stop word.
+		for ($i = 1; $i <= 26; $i++) {
+			$this->doc($i, ['u:b'], 'protocolo más actualizado del paciente', [1, 0, 0]);
+		}
+		$this->doc(27, ['u:b'], 'protocolo actualizado del paciente', [1, 0, 0]);
+		foreach (['protocolo más actualizado', 'protocolo mas actualizado'] as $query) {
+			$out = $this->searcher()->search('b', $this->req(['query' => $query]));
+			$this->assertSame('ok', $out['status'], $query);
+			$this->assertContains(27, $this->ids($out), $query);
+			$this->assertSame(27, $out['page']['total'], $query);
+		}
+	}
+
 	public function testAHitFoundOnlyByMeaningGetsTheStartOfTheChunkAndNoHighlight(): void {
 		$this->boot();
 		$this->doc(1, ['u:b'], 'Valor de azúcar en la sangre del paciente en ayunas durante el control', [1, 0, 0]);

@@ -65,6 +65,13 @@ class SearchRequestTest extends TestCase {
 		$this->assertSame(SearchRequest::MAX_QUERY_CHARS, mb_strlen($r->query));
 	}
 
+	public function testAQueryIsNormalizedToNfc(): void {
+		// A keyboard or an upload can arrive decomposed (NFD): one query form, whatever the client sent.
+		$nfd = "informacio\xCC\x81n ma\xCC\x81s";
+		$r = SearchRequest::fromArray(['query' => $nfd]);
+		$this->assertSame("informaci\xC3\xB3n m\xC3\xA1s", $r->query);
+	}
+
 	/** @dataProvider rejected */
 	public function testBadInputIsRefusedWithASpanishMessage(array $body, string $needle): void {
 		try {
