@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The vector lane: every way a vec job can end is reported or abandoned, no document text reaches a log or an error."""
 import logging
+import re
 
 import psycopg
 import pytest
@@ -158,6 +159,7 @@ def test_nothing_about_the_document_reaches_the_log(caplog):
     go(db, FakeEmbedder(error=embed.EmbedError(f"boom {secret}", retryable=True)))
     go(FakeDb(chunks=[(1, secret, secret)], raise_on=("write_vectors", RuntimeError(secret))), FakeEmbedder())
     assert secret not in caplog.text
+    assert re.search(r"RuntimeError at test_vec_loop\.py:\d+", caplog.text), "the worker's place format: class at file:line"
 
 
 def test_the_loop_only_runs_the_vec_lane_when_an_endpoint_is_configured(monkeypatch):
