@@ -39,7 +39,9 @@ def prepare(work: str) -> None:
 
 
 def purge(work: str) -> None:
-    """Parser start-up: whatever is in the work directory belongs to a previous life and its jobs were abandoned."""
+    """Empties `in/` and `out/`. Parser start-up: whatever is in the work directory belongs to a previous life and
+    its jobs were abandoned. `submit`: the same emptying bounds every submission (ADR-0011 addendum), so the shared
+    work volume holds only the file being parsed."""
     prepare(work)
     for d in ("in", "out"):
         for name in os.listdir(os.path.join(work, d)):
@@ -100,16 +102,17 @@ def _tmp_result(work: str, job_id: str) -> str:
 
 
 def submit(work: str, job_id: str, src: str, request: dict, timeout: int, grace: int = 30) -> dict:
-    """Copies src in, waits for the parser's answer. `timeout` is the base per-file budget the parser enforces; the wait
-    follows whatever extension the parser's child announced. `grace` is how long past the budget the supervisor waits
-    before declaring the parser unavailable."""
+    """Copies src in, waits for the parser's answer. `in/` and `out/` are emptied before the input is copied and
+    again after the answer is read or the parser is declared unavailable (ADR-0011 addendum): one volume per replica,
+    one job at a time, and no hand-kept list of cleanup names to drift. `timeout` is the base per-file budget the
+    parser enforces; the wait follows whatever extension the parser's child announced. `grace` is how long past the
+    budget the supervisor waits before declaring the parser unavailable."""
     _check_id(job_id)
-    prepare(work)
+    purge(work)
     binp = os.path.join(work, "in", f"{job_id}.bin")
     req = os.path.join(work, "in", f"{job_id}.req.json")
     res = os.path.join(work, "out", f"{job_id}.json")
     tmp_res = _tmp_result(work, job_id)
-    _unlink(res, res + ".final", res + ".err", tmp_res + ".extra", binp, req, req + ".tmp")   # ids repeat after a database reset: start clean
     try:
         with open(src, "rb") as fin, _create(binp, "wb") as fout:
             shutil.copyfileobj(fin, fout, 1024 * 1024)
@@ -125,7 +128,7 @@ def submit(work: str, job_id: str, src: str, request: dict, timeout: int, grace:
             time.sleep(0.1)
         raise ParserUnavailable(job_id)
     finally:
-        _unlink(binp, req, res, res + ".final", res + ".err", req + ".tmp", tmp_res + ".extra")
+        purge(work)      # the answer was read or the parser was declared unavailable: nothing of this job or older ones stays
 
 
 def announce(res: str, seconds: int) -> None:
