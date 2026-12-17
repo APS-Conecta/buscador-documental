@@ -14,7 +14,6 @@ import sys
 import tempfile
 import threading
 import time
-import traceback
 
 import psycopg
 import requests
@@ -237,18 +236,10 @@ def process(conn, api, dsn, job_id, epoch, file_id):
             return fail(conn, job_id, epoch, "too_large", False)
         raise
     except Exception:
-        log.error("job %s: unexpected error (%s), lease will expire", job_id, where(sys.exc_info()))
+        log.error("job %s: unexpected error (%s), lease will expire", job_id, jobbox.where(sys.exc_info()))
         return "abandoned"                 # the attempts cap in claim_job bounds a deterministic bug
     finally:
         hb.stop.set()
-
-
-def where(exc_info):
-    """Exception class and the place it was raised: enough to debug, and no message (messages can hold document text)."""
-    kind, _value, tb = exc_info
-    frames = traceback.extract_tb(tb) if tb else []
-    place = f"{os.path.basename(frames[-1].filename)}:{frames[-1].lineno}" if frames else "?"
-    return f"{kind.__name__} at {place}"
 
 
 def run_guarded():
@@ -263,7 +254,7 @@ def run_guarded():
               "no more work is claimed until it is fixed", file=sys.stderr, flush=True)
         sys.exit(3)
     except Exception:
-        print(f"bd-worker stopped: {where(sys.exc_info())}", file=sys.stderr, flush=True)
+        print(f"bd-worker stopped: {jobbox.where(sys.exc_info())}", file=sys.stderr, flush=True)
         sys.exit(1)
 
 
@@ -318,7 +309,7 @@ def vec_process(conn, embedder, dsn, job_id, epoch, etag, batch=EMBED_BATCH):
             return "abandoned"          # the chunk set changed under us (a reindex); the new job covers it, repeated failures end at the attempts cap
         raise
     except Exception:
-        log.error("job %s: unexpected error (%s), lease will expire", job_id, where(sys.exc_info()))
+        log.error("job %s: unexpected error (%s), lease will expire", job_id, jobbox.where(sys.exc_info()))
         return "abandoned"
     finally:
         hb.stop.set()

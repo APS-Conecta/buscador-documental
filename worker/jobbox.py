@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 
 ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 DEFAULT_CHILD = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "parse_job.py")]
@@ -27,6 +28,16 @@ RESULT_MAX = 96 * 1024 * 1024        # a 64 MB page payload plus overhead; a big
 ERR_TAIL = 400
 CHILD_FSIZE = 512 * 1024 * 1024      # no child writes a file bigger than this (stderr floods, runaway temp files)
 MAX_TIMEOUT = 3600
+
+
+def where(exc_info):
+    """Exception class and the place it was raised: enough to debug, and no message (messages can hold document text).
+    Both entry points (`parserd`, `main`) import jobbox already; the parser container must not import `main`, which
+    pulls the app client and its dependencies into the network-less, secret-less parser container."""
+    kind, _value, tb = exc_info
+    frames = traceback.extract_tb(tb) if tb else []
+    place = f"{os.path.basename(frames[-1].filename)}:{frames[-1].lineno}" if frames else "?"
+    return f"{kind.__name__} at {place}"
 
 
 class ParserUnavailable(Exception):

@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """A-SEC-5: no document or query text in logs, errors or history. A sentinel is pushed down every path that can write a
 message; it must never come out. Each test also checks that the control still logs (so the assertion cannot pass by silence)."""
+import inspect
 import json
 import logging
+import pathlib
+import re
+import subprocess
 import sys
 
 import pytest
@@ -58,6 +62,7 @@ def test_an_unexpected_error_logs_its_class_and_place_never_its_message(monkeypa
     assert "RuntimeError" in text, "the control: something was logged"
     assert SENT not in text
     assert "Traceback" not in text, "log.exception would print the message inside the traceback"
+    assert re.search(r"RuntimeError at test_log_hygiene\.py:\d+", text), "the worker's place format: class at file:line"
 
 
 def test_parser_detail_is_never_logged_by_default(monkeypatch, caplog):
@@ -99,6 +104,10 @@ def test_a_crashed_childs_stderr_is_not_returned_unless_debugging(tmp_path, monk
     assert SENT in out["detail"], "debug mode is the one place the tail is kept"
 
 
+def raise_disk_full():
+    raise OSError(f"disk full writing {SENT}")
+
+
 def test_the_parser_loop_prints_the_class_of_a_failure_not_its_message(monkeypatch, capsys):
     import parserd
     calls = []
@@ -106,7 +115,7 @@ def test_the_parser_loop_prints_the_class_of_a_failure_not_its_message(monkeypat
     def serve(*a, **k):
         calls.append(1)
         if len(calls) == 1:
-            raise OSError(f"disk full writing {SENT}")
+            raise_disk_full()
         raise KeyboardInterrupt
     monkeypatch.setattr(parserd.jobbox, "serve_once", serve)
     monkeypatch.setattr(parserd.jobbox, "purge", lambda *a: None)
@@ -116,6 +125,19 @@ def test_the_parser_loop_prints_the_class_of_a_failure_not_its_message(monkeypat
         parserd.main()
     err = capsys.readouterr().err
     assert "OSError" in err and SENT not in err
+    assert "parserd.py" not in err, "the place is the frame that raised, not the frame that caught"
+    raise_line = inspect.getsourcelines(raise_disk_full)[1] + 1
+    assert f"test_log_hygiene.py:{raise_line}" in err
+
+
+def test_parserd_imports_nothing_that_reaches_the_app():
+    """The parser container has no network and no secrets: importing parserd pulls in neither the app client nor the
+    worker loop's dependencies, so the shared error-place helper lives in jobbox, not in main."""
+    code = "import sys\n" \
+        "for m in ('psycopg', 'requests', 'client', 'main'):\n" \
+        "    sys.modules[m] = None\n" \
+        "import parserd\n"
+    subprocess.run([sys.executable, "-c", code], check=True, cwd=str(pathlib.Path(__file__).resolve().parent.parent))
 
 
 def test_an_ocr_failure_message_carries_the_exit_status_only(tmp_path, monkeypatch):
@@ -137,3 +159,4 @@ def test_the_top_level_guard_exits_with_a_message_free_of_the_error_text(monkeyp
     assert e.value.code == 1
     err = capsys.readouterr().err
     assert "RuntimeError" in err and SENT not in err
+    assert re.search(r"bd-worker stopped: RuntimeError at test_log_hygiene\.py:\d+", err)

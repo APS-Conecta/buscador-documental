@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The parser daemon's one-line failure note names the file and line where the exception was raised, not the frame that caught it (`parserd.py`); the parser and the worker format that place with one shared helper in `jobbox` (#98).
 - A PDF whose page tree pypdf and pikepdf count differently keeps all of its pages: the text layer is read from pikepdf's normalized copy, and a file whose counts still differ is skipped as `corrupt`, not silently truncated (#100).
 - Cleanup in the work volume removes a directory a parser child left at a job's result, sidecar or answer name, so the request is answered once with an error instead of rerunning on every pass until the supervisor gives up, and `purge` empties `in/` and `out/` (#97).
 - The worker's submission empties the shared `in/` and `out/` work directories before it copies the input and after it reads the answer or gives up on the parser, so leftovers of abandoned jobs do not sit in the volume until the parser restarts (#95).
