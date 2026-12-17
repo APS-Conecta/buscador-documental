@@ -194,10 +194,12 @@ def _limits():
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
 
-def run_child(cmd: list, req: str, res: str, timeout: int) -> dict:
+def run_child(cmd: list, req: str, res: str, timeout: int, alive=None) -> dict:
     """Runs one child in its own session with a private TMPDIR, removed when it ends; when its budget runs out the whole
     group is killed. `timeout` is the base budget; the child may extend it through the sidecar (`announce`), and the
-    extension is read every second."""
+    extension is read every second. `alive`, when given, is called on every poll of that loop while the child runs: the
+    parser's liveness signal, refreshed from the same loop that enforces the budget, so a long parse keeps the parser
+    healthy and a wedged loop stops refreshing it."""
     errp = res + ".err"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:   # a cleanup error never blocks the answer
         with _create(errp, "wb") as errf:
@@ -208,6 +210,8 @@ def run_child(cmd: list, req: str, res: str, timeout: int) -> dict:
         try:
             while True:
                 budget = max(budget, granted(timeout, res))
+                if alive:
+                    alive()                      # once a second while the child runs: the parser's liveness signal
                 left = start + budget - time.monotonic()
                 if left <= 0:
                     os.killpg(p.pid, signal.SIGKILL)
@@ -247,8 +251,9 @@ def _answer(work: str, job_id: str, answer: dict) -> None:
     os.replace(final + ".final", final)
 
 
-def serve_once(work: str, child_cmd: list = None, wait: float = 1.0) -> bool:
-    """Handles at most one pending request; returns whether one was handled. Never raises for a bad request."""
+def serve_once(work: str, child_cmd: list = None, wait: float = 1.0, alive=None) -> bool:
+    """Handles at most one pending request; returns whether one was handled. Never raises for a bad request.
+    `alive` is passed to `run_child` and fires on each of its budget polls while the child runs."""
     prepare(work)
     end = time.monotonic() + wait
     while True:
@@ -275,7 +280,7 @@ def serve_once(work: str, child_cmd: list = None, wait: float = 1.0) -> bool:
                 _unlink(req, binp)
                 _answer(work, job_id, {"status": "error", "reason": "internal", "detail": f"bad request: {type(e).__name__}"})
                 return True
-            out = run_child(child_cmd or DEFAULT_CHILD, req, tmp_res, timeout)
+            out = run_child(child_cmd or DEFAULT_CHILD, req, tmp_res, timeout, alive)
             _unlink(tmp_res, tmp_res + ".err", tmp_res + ".extra", req, binp)       # request files go first: nothing left when the answer is visible
             _answer(work, job_id, out)
             return True
