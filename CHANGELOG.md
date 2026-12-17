@@ -10,6 +10,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - The meaning search says it is not enabled when it lacks a profile or validation, not that the service is down (#20).
+- Hybrid search keeps only vector hits within a cosine-distance ceiling (0.42) and a band (0.12) around the best hit, and runs the keyword leg alone for queries with a quoted phrase or a negated term (#28).
 - The «Texto reconocido» tab flags an uncertain reading with the same `uncertain_below` threshold the search side resolves: a stored value that is not a whole number 1-99 falls back to 60 on both (#19).
 - The search page, a result's details, the «Texto reconocido» tab, the search's messages and the admin page speak in «tú» (#152).
 - A born-digital numeric table keeps its exact text layer instead of being re-OCR'd (#17).
