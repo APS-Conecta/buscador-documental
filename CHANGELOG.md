@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The worker's submission empties the shared `in/` and `out/` work directories before it copies the input and after it reads the answer or gives up on the parser, so leftovers of abandoned jobs do not sit in the volume until the parser restarts (#95).
 - The index stops indexing and requiring the 77 accented Spanish stop words (`más`, `también`, `había`, `tenía`, `será`, …) that survive the unaccent-then-stem chain: a folded stop-word dictionary runs between `unaccent` and `spanish_stem`, so a token is dropped with or without the tilde (#27).
 - Extracted page text, headings, file names and query strings are normalized to Unicode NFC, so decomposed (NFD) text from macOS uploads matches (#27).
 - A file whose recorded size is stale (External Storage, GroupFolders) indexes after two identical reads of the same bytes instead of being abandoned until it is skipped as `internal` (#30).

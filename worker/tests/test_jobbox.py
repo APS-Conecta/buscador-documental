@@ -18,6 +18,7 @@ def child(code):
 
 
 ECHO = "import json,sys; r=json.load(open(sys.argv[1])); json.dump({'status':'ok','pages':['x']*r['n']}, open(sys.argv[2],'w'))"
+SEES_IN = "import json,os,sys; json.dump({'status':'ok','pages':sorted(os.listdir(os.path.dirname(sys.argv[1])))}, open(sys.argv[2],'w'))"   # what the parser can see in in/ while the job runs
 
 
 @pytest.fixture
@@ -57,6 +58,20 @@ def test_roundtrip_returns_the_childs_result(work, tmp_path):
     out = jobbox.submit(work, "j1", str(src), {"kind": "pdf", "n": 3}, timeout=10)
     assert out == {"status": "ok", "pages": ["x", "x", "x"]}
     assert not os.listdir(os.path.join(work, "in")), "input and request are removed after the job"
+
+
+def test_leftovers_of_other_ids_do_not_survive_a_submission(work, tmp_path):
+    """Issue 95: a killed worker or parser leaves files under other ids in the volume. A submission starts and ends
+    with empty in/ and out/, so the volume holds only the file being parsed (ADR-0011 addendum)."""
+    src = tmp_path / "a.pdf"
+    src.write_bytes(b"%PDF")
+    for path in ("in/other.bin", "out/other.json", "out/other.json.tmp", "out/other.json.tmp.err"):
+        open(os.path.join(work, path), "wb").write(b"x")
+    serve_in_thread(work, child(SEES_IN))
+    out = jobbox.submit(work, "j32", str(src), {"kind": "pdf"}, timeout=10)
+    assert out == {"status": "ok", "pages": ["j32.bin", "j32.req.json"]}, "while the job runs, in/ holds only its own files"
+    assert os.listdir(os.path.join(work, "in")) == [] and os.listdir(os.path.join(work, "out")) == [], \
+        "a submission empties both directories around itself, whatever the ids"
 
 
 def hanging_child(marker, first=""):
@@ -103,8 +118,11 @@ def test_child_stderr_tail_is_returned_for_the_log(work, tmp_path, monkeypatch):
 def test_no_server_means_unavailable(work, tmp_path):
     src = tmp_path / "a.pdf"
     src.write_bytes(b"%PDF")
+    for suffix in (".json.tmp", ".json.tmp.err", ".json.tmp.extra"):      # staging files a killed parser left (issue 95)
+        open(os.path.join(work, "out", "j4" + suffix), "wb").write(b"x")
     with pytest.raises(jobbox.ParserUnavailable):
         jobbox.submit(work, "j4", str(src), {"kind": "pdf"}, timeout=1, grace=1)
+    assert not os.listdir(os.path.join(work, "out")), "a give-up empties out/: no staging file of this id survives"
 
 
 def test_job_ids_cannot_escape_the_work_directory(work, tmp_path):
