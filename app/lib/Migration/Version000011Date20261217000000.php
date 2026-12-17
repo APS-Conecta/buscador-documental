@@ -13,21 +13,44 @@ use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
 
 /**
- * Text search config 2 (the folded Spanish stop-word dictionary) for instances at ts_config_ver 1. A fresh install runs
- * the first migration, whose SQL already includes this step, so this one finds a ts_config_ver of 2 and does nothing;
- * schema_ver stays 9, so the worker's schema check is untouched.
+ * Schema 10 (the worker's low-disk pause note) for instances created at schema 1 to 9. A fresh install runs the first migration,
+ * whose SQL already includes this step, so this one finds a schema_ver of 10 or more and does nothing. Works in changeSchema like the others.
  */
 class Version000011Date20261217000000 extends SimpleMigrationStep {
 	public function __construct(private IDBConnection $db) {
 	}
 
 	public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {
-		$current = $this->db->executeQuery('SELECT ts_config_ver FROM aps_search.schema_meta')->fetchOne();
-		if ($current === false || (int)$current >= 2) {
+		$current = $this->db->executeQuery('SELECT schema_ver FROM aps_search.schema_meta')->fetchOne();
+		if ($current === false || (int)$current >= 10) {
 			return null;
 		}
-		SqlScript::runAtomically($this->db, SqlScript::upgradeTsConfigV2());
-		$output->info('aps_search text search config upgraded to 2');
+		if ((int)$current < 2) {
+			SqlScript::runAtomically($this->db, SqlScript::upgradeToV2());
+		}
+		if ((int)$current < 3) {
+			SqlScript::runAtomically($this->db, SqlScript::upgradeToV3());
+		}
+		if ((int)$current < 4) {
+			SqlScript::runAtomically($this->db, SqlScript::upgradeToV4());
+		}
+		if ((int)$current < 5) {
+			SqlScript::runAtomically($this->db, SqlScript::upgradeToV5());
+		}
+		if ((int)$current < 6) {
+			SqlScript::runAtomically($this->db, SqlScript::upgradeToV6());
+		}
+		if ((int)$current < 7) {
+			SqlScript::runAtomically($this->db, SqlScript::upgradeToV7());
+		}
+		if ((int)$current < 8) {
+			SqlScript::runAtomically($this->db, SqlScript::upgradeToV8());
+		}
+		if ((int)$current < 9) {
+			SqlScript::runAtomically($this->db, SqlScript::upgradeToV9());
+		}
+		SqlScript::runAtomically($this->db, SqlScript::upgradeToV10());
+		$output->info('aps_search upgraded to schema 10');
 		return null;
 	}
 }

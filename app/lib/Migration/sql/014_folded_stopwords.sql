@@ -1,8 +1,9 @@
--- ts_config_ver 2: a folded (unaccented) Spanish stop-word dictionary between unaccent and spanish_stem, so the 77 accented
--- Snowball stop words (mas, si, tambien, habia, tenia, sera, ...) are dropped whether the text carries the tilde or not; the
--- built-in list compares accented forms, but unaccent folds the token before spanish_stem sees it. schema_ver stays 9: no
--- table or function changes (as 008 stayed at 5). Idempotent: it runs after 012 on a fresh install and alone on a
--- ts_config_ver 1 instance (SqlScript::upgradeTsConfigV2). bd_owner owns every object.
+-- ts_config_ver 2 and schema_ver 11: a folded (unaccented) Spanish stop-word dictionary between unaccent and spanish_stem,
+-- so the 77 accented Snowball stop words (mas, si, tambien, habia, tenia, sera, ...) are dropped whether the text carries
+-- the tilde or not; the built-in list compares accented forms, but unaccent folds the token before spanish_stem sees it.
+-- The step changes no table or function shape, but schema_ver still advances (013_low_disk.sql took 10) so the worker's
+-- schema guard tracks the text search config: a dictionary change rewrites what tsv holds. Idempotent: it runs after 013
+-- on a fresh install and alone on a schema_ver 10 instance (SqlScript::upgradeToV11). bd_owner owns every object.
 -- The stop-word file db/tsearch_data/spanish_folded.stop must sit in $SHAREDIR/tsearch_data (the compose stacks mount it;
 -- the install documentation gives the admin the copy step). Its 77 words are the accented entries of
 -- $SHAREDIR/tsearch_data/spanish.stop, unaccent-folded, minus the seven whose folded form the list already holds unaccented
@@ -27,7 +28,7 @@ ALTER TEXT SEARCH CONFIGURATION aps_search.spanish_unaccent
 	ALTER MAPPING FOR asciiword, word, asciihword, hword, hword_part, hword_asciipart
 	WITH public.unaccent, aps_search.spanish_folded_stop, pg_catalog.spanish_stem;
 -- @@
-UPDATE schema_meta SET ts_config_ver = 2 WHERE ts_config_ver < 2;
+UPDATE schema_meta SET ts_config_ver = 2, schema_ver = 11 WHERE ts_config_ver < 2 OR schema_ver < 11;
 -- @@
 RESET search_path;
 -- @@

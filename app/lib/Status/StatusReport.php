@@ -15,7 +15,7 @@ class StatusReport {
 	}
 
 	/**
-	 * @return array{mode: string, paused: bool, notice_ack_at: ?string, jobs: array{queued: int, claimed: int},
+	 * @return array{mode: string, paused: bool, worker_pause: ?string, notice_ack_at: ?string, jobs: array{queued: int, claimed: int},
 	 *               states: array<string, int>, skipped: array<string, int>, outbox: array{pending: int, parked: int},
 	 *               acl_backlog_seconds: ?int, last_reconcile: ?array{finished_at: string, counts: array},
 	 *               vectors: array{generations: list<array{gen: int, profile: string, state: string, coverage: float}>, queued: int, failed: int},
@@ -34,6 +34,8 @@ class StatusReport {
 		return [
 			'mode' => $settings->scopeMode(),
 			'paused' => $settings->isPaused(),
+			// The worker's own pause (low disk), not the administrator's: a code, or null while claiming runs (#30).
+			'worker_pause' => $settings->get('worker_pause'),
 			'notice_ack_at' => $settings->get('notice_ack_at'),
 			'jobs' => ['queued' => (int)$jobs['queued'], 'claimed' => (int)$jobs['claimed']],
 			'states' => $this->counts('SELECT text_state AS k, count(*) AS n FROM aps_search.file_state GROUP BY 1 ORDER BY 1'),

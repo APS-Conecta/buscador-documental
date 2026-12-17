@@ -98,7 +98,8 @@ volumes:
   bd_nc:
   bd_work:
     driver: local
-    driver_opts: {type: tmpfs, device: tmpfs, o: "size=1g,uid=10001,gid=10001,mode=0700"}
+    # 2 GiB, above the worker's 1 GiB low-disk floor (worker/main.py): the size is a cap, not an allocation.
+    driver_opts: {type: tmpfs, device: tmpfs, o: "size=2g,uid=10001,gid=10001,mode=0700"}
 
 networks:
   default: {}

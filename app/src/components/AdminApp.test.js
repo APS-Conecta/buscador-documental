@@ -79,6 +79,15 @@ describe('AdminApp', () => {
 		w.unmount()
 	})
 
+	it('warns in Spanish while the worker paused itself for low disk, and not otherwise', async () => {
+		let w = await open({ status: { worker_pause: 'low_disk' } })
+		expect(w.text()).toContain('Queda poco espacio en disco. La indexación se ha pausado automáticamente para proteger la base de datos; la búsqueda sigue funcionando.')
+		w.unmount()
+		w = await open()
+		expect(w.text()).not.toContain('Queda poco espacio en disco')
+		w.unmount()
+	})
+
 	it('names folders it can show and does not reveal ones it cannot', async () => {
 		const w = await open()
 		expect(w.text()).toContain('/Equipo/Circulares')

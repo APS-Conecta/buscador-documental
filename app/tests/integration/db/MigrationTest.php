@@ -44,17 +44,18 @@ class MigrationTest extends DbTestCase {
 			$app->exec("ALTER TEXT SEARCH CONFIGURATION aps_search.spanish_unaccent ALTER MAPPING FOR asciiword, asciihword, hword_asciipart WITH pg_catalog.spanish_stem");
 			$app->exec('DROP TEXT SEARCH DICTIONARY IF EXISTS aps_search.spanish_folded_stop');
 			$app->exec('RESET ROLE');
-			$app->exec("UPDATE aps_search.schema_meta SET ts_config_ver = 1");
+			$app->exec("UPDATE aps_search.schema_meta SET schema_ver = 10, ts_config_ver = 1");
 			// A chunk indexed before the step: its stored tsv keeps the shape it was written with.
 			$app->exec("INSERT INTO aps_search.file_state (file_id, etag, text_state) VALUES (1, 'e1', 'indexed')");
 			$app->exec("INSERT INTO aps_search.chunk (file_id, page_no, ord, heading, text) VALUES (1, 1, 0, 'Informe', 'informe mas reciente')");
 			$oldTsv = (string)$app->query('SELECT tsv::text FROM aps_search.chunk WHERE file_id = 1')->fetchColumn();
 			$this->assertStringContainsString("'mas'", $oldTsv, 'the pre-step index really holds the stop word');
 			foreach ([1, 2] as $_) {                                          // twice: idempotent
-				foreach (SqlScript::upgradeTsConfigV2() as $st) {
+				foreach (SqlScript::upgradeToV11() as $st) {
 					$app->exec($st);
 				}
 			}
+			$this->assertSame(11, (int)$app->query('SELECT schema_ver FROM aps_search.schema_meta')->fetchColumn());
 			$this->assertSame(2, (int)$app->query('SELECT ts_config_ver FROM aps_search.schema_meta')->fetchColumn());
 			$this->assertSame($oldTsv, (string)$app->query('SELECT tsv::text FROM aps_search.chunk WHERE file_id = 1')->fetchColumn(), 'an upgrade never rewrites stored vectors');
 			$app->exec("INSERT INTO aps_search.chunk (file_id, page_no, ord, heading, text) VALUES (2, 1, 0, 'Protocolo', 'protocolo mas actualizado')");
@@ -92,7 +93,7 @@ class MigrationTest extends DbTestCase {
 
 	public function testSchemaAndTextSearchConfigExist(): void {
 		$app = $this->app();
-		$this->assertSame(9, (int)$app->query("SELECT schema_ver FROM aps_search.schema_meta")->fetchColumn());
+		$this->assertSame(11, (int)$app->query("SELECT schema_ver FROM aps_search.schema_meta")->fetchColumn());
 		$this->assertSame(1, (int)$app->query("SELECT count(*) FROM pg_ts_config c JOIN pg_namespace n ON n.oid = c.cfgnamespace WHERE n.nspname = 'aps_search' AND c.cfgname = 'spanish_unaccent'")->fetchColumn());
 		$this->assertSame(0, (int)$app->query("SELECT count(*) FROM pg_tables WHERE tablename LIKE 'oc\\_buscador%'")->fetchColumn());
 	}

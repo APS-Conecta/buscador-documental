@@ -23,12 +23,17 @@ class FileIndexer {
 	}
 
 	/**
-	 * @return bool false when the file is gone or excluded (nothing is written); true when a job exists afterwards
+	 * @return bool false when the file is gone, excluded or a sidecar (nothing is written); true when a job exists afterwards
 	 * @throws ExclusionUnavailable when exclusion cannot be established (fail closed: nothing is written)
 	 */
 	public function enqueue(int $fileId): bool {
 		$facts = $this->facts->load($fileId);
 		if ($facts === null || $this->exclusion->isExcluded($fileId)) {
+			return false;
+		}
+		// macOS WebDAV clients upload AppleDouble metadata (._name) and Office lock stubs (~$name) with real MIME types: they
+		// are client bookkeeping, not documents, so discovery drops them before any state or job is written (#30).
+		if (str_starts_with($facts->name, '._') || str_starts_with($facts->name, '~$')) {
 			return false;
 		}
 		// A permanent verdict (encrypted, corrupt, ...) stands while the etag is unchanged; only policy skips are re-evaluated.

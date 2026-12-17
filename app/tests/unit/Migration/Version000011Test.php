@@ -14,11 +14,11 @@ use OCP\Migration\IOutput;
 use PHPUnit\Framework\TestCase;
 
 class Version000011Test extends TestCase {
-	private function migrate(?int $tsConfigVer): array {
+	private function migrate(?int $schemaVer): array {
 		$ran = [];
 		$db = $this->createMock(IDBConnection::class);
 		$result = $this->createMock(\OCP\DB\IResult::class);
-		$result->method('fetchOne')->willReturn($tsConfigVer ?? false);
+		$result->method('fetchOne')->willReturn($schemaVer ?? false);
 		$db->method('executeQuery')->willReturn($result);
 		$db->method('executeStatement')->willReturnCallback(static function (string $sql) use (&$ran) {
 			$ran[] = $sql;
@@ -28,12 +28,12 @@ class Version000011Test extends TestCase {
 		return $ran;
 	}
 
-	public function testAnInstanceAtTsConfigOneGetsTheFoldedStopWordStepAlone(): void {
-		$this->assertSame(SqlScript::upgradeTsConfigV2(), $this->migrate(1));
+	public function testAnInstanceAtSchemaNineGetsTheLowDiskStepAlone(): void {
+		$this->assertSame(SqlScript::upgradeToV10(), $this->migrate(9));
 	}
 
-	public function testAFreshInstallAlreadyAtTsConfigTwoDoesNothing(): void {
-		$this->assertSame([], $this->migrate(2));
+	public function testAFreshInstallAlreadyAtSchemaTenDoesNothing(): void {
+		$this->assertSame([], $this->migrate(10));
 	}
 
 	public function testMissingSchemaMetaMeansNothingToUpgrade(): void {
