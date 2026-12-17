@@ -90,6 +90,28 @@ class PauseStatusTest extends DbTestCase {
 		$this->assertSame(3, $this->rowCount('outbox'));
 	}
 
+	public function testTheWorkerRecordsAndClearsItsOwnLowDiskPause(): void {
+		$w = $this->worker();
+		$report = fn (): mixed => (new StatusReport($this->db()))->snapshot()['worker_pause'];
+		$this->assertNull($report());
+		$w->exec("SELECT aps_search.worker_note('low_disk')");
+		$this->assertSame('low_disk', $report(), 'the pause reason is a code, never text');
+		$w->exec('SELECT aps_search.worker_note(NULL)');
+		$this->assertNull($report(), 'the pause ends with the note, so the banner goes with it');
+	}
+
+	public function testTheLowDiskPauseIsNotTheAdministratorPause(): void {
+		$this->seedFile(10);
+		$this->worker()->exec("SELECT aps_search.worker_note('low_disk')");
+		$this->assertNotNull($this->claim($this->worker()), 'a healthy worker still claims while another paused itself');
+		$this->assertFalse((new StatusReport($this->db()))->snapshot()['paused']);
+	}
+
+	public function testOnlyTheLowDiskNoteIsAccepted(): void {
+		$this->expectException(\PDOException::class);
+		$this->worker()->exec("SELECT aps_search.worker_note('whatever')");
+	}
+
 	public function testTheClaimJobCopiesInTheTwoScriptsDoNotDrift(): void {
 		$body = static function (string $file): string {
 			$sql = file_get_contents(__DIR__ . '/../../../lib/Migration/sql/' . $file);

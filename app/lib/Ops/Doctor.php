@@ -22,7 +22,7 @@ use OCP\IConfig;
  */
 class Doctor {
 	private const APP = 'buscador_documental';
-	public const SCHEMA = 9;
+	public const SCHEMA = 10;
 
 	public function __construct(
 		private IndexDb $db,
