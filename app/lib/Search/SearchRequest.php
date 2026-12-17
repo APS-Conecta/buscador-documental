@@ -35,6 +35,9 @@ final class SearchRequest {
 		if (!is_string($query)) {
 			throw new InvalidSearch('La consulta debe ser un texto.');
 		}
+		// NFC before the cut: a decomposed (NFD) query from a keyboard or an upload must fold to the one form the index holds.
+		// A string that cannot normalize (invalid UTF-8) keeps its bytes, as it did before.
+		$query = \Normalizer::normalize($query, \Normalizer::FORM_C) ?: $query;
 		$mode = $in['mode'] ?? 'exacta';
 		if (!is_string($mode) || !in_array($mode, self::MODES, true)) {
 			throw new InvalidSearch('El modo de búsqueda no es válido.');

@@ -46,7 +46,7 @@ compose.yaml            pila de pruebas bd-s1: Nextcloud 34, PostgreSQL 18 y el 
 
 Buscador Documental no forma parte de la suite: se instala aparte en un Nextcloud 34 existente, desde la última versión firmada. Antes de instalarlo sobre documentos reales, lee las condiciones de la compuerta legal A-SEC-7 y su estado en `buscador/adr/0006-default-scope-opt-in-until-counsel.md`.
 
-Antes de activar la aplicación, crea en PostgreSQL, como superusuario, lo que exige su migración: los roles `bd_owner` y `bd_worker`, sus permisos y la extensión `unaccent`, como en `db/init/00-roles.sql` y con contraseñas propias. Después:
+Antes de activar la aplicación, crea en PostgreSQL, como superusuario, lo que exige su migración: los roles `bd_owner` y `bd_worker`, sus permisos y la extensión `unaccent`, como en `db/init/00-roles.sql` y con contraseñas propias; y copia `db/tsearch_data/spanish_folded.stop` en el directorio `tsearch_data` de tu instalación de PostgreSQL (`pg_config --sharedir` lo imprime). Después:
 
 ```bash
 base=https://github.com/APS-Conecta/buscador-documental/releases/latest/download

@@ -9,6 +9,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The index stops indexing and requiring the 77 accented Spanish stop words (`más`, `también`, `había`, `tenía`, `será`, …) that survive the unaccent-then-stem chain: a folded stop-word dictionary runs between `unaccent` and `spanish_stem`, so a token is dropped with or without the tilde (#27).
+- Extracted page text, headings, file names and query strings are normalized to Unicode NFC, so decomposed (NFD) text from macOS uploads matches (#27).
 - A file whose recorded size is stale (External Storage, GroupFolders) indexes after two identical reads of the same bytes instead of being abandoned until it is skipped as `internal` (#30).
 - macOS sidecar files (`._name`, `~$name`) never enter the job queue or the skipped list (#30).
 - The worker stops claiming below 1 GiB free on its work volume, records the pause reason and the admin page shows it in Spanish until space returns (#30).
