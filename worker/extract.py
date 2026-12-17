@@ -112,6 +112,15 @@ def _image(path):
 
 
 # ---- PDF ----
+def require_page_aligned(texts: list, pages: int) -> list:
+    """The text layer of a PDF carries exactly one entry per page pikepdf sees, in the same order; anything else is
+    corrupt, never a silently short or long page list (issue 100). pdfocr relies on this and re-checks every layer it
+    is handed."""
+    if len(texts) != pages:
+        raise Corrupt("text layer page count differs from the PDF page count")
+    return texts
+
+
 def page_images(page, _depth=0, _seen=None):
     """Yields (width, height) of every image reachable from a page, through nested Form XObjects. A non-numeric size is
     corrupt, not a crash."""
@@ -177,11 +186,13 @@ def _pdf(path):
                 if w * h > MAX_PIXELS:
                     raise Unsafe("pixel bomb in PDF")
         if pdf.is_encrypted:                      # an owner-password-only file: pypdf reads a decrypted in-memory copy
-            return text_of_saved()
+            return require_page_aligned(text_of_saved(), n)
         try:
-            return text_of(path)                  # the common case: pypdf streams the file, no whole-PDF copy
-        except Corrupt:                           # a damaged file pikepdf repaired: one normalized copy, then give up
-            return text_of_saved()
+            # the common case: pypdf streams the file, no whole-PDF copy
+            return require_page_aligned(text_of(path), n)
+        except Corrupt:                           # a damaged file pikepdf repaired, or a page tree the two libraries
+                                                  # count differently (issue 100): one normalized copy, then give up
+            return require_page_aligned(text_of_saved(), n)
 
 
 # ---- zip containers ----

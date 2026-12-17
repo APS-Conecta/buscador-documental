@@ -76,6 +76,37 @@ def test_a_pdf_pypdf_cannot_read_directly_falls_back_to_a_normalized_copy(tmp_pa
     assert direct == [True, False]
 
 
+def test_a_page_tree_pypdf_counts_one_page_fewer_returns_every_page(tmp_path):
+    """Issue 100: a kid typed /Annot is a page to pikepdf but not to pypdf, so the text layer held one entry fewer
+    than the PDF has pages, and the trailing pages were silently dropped by the OCR loop."""
+    import pikepdf
+    p = fx.pdf_miscounted_kid(tmp_path / "m.pdf")
+    with pikepdf.open(p) as pdf:
+        n = len(pdf.pages)
+    assert extract.extract(p) == [f"Hola mundo {i + 1}" for i in range(n)]
+
+
+@pytest.mark.parametrize("make", [
+    lambda p: fx.pdf_text(p, pages=3),
+    lambda p: fx.pdf_text(p, pages=3, encrypt=("owner", "")),
+], ids=["plain", "owner-password"])
+def test_a_layer_that_still_miscounts_after_the_normalized_copy_is_corrupt(tmp_path, monkeypatch, make):
+    """Issue 100: when the normalized copy does not align the page counts either, the file is a typed refusal (skip
+    reason `corrupt`), never a silently short page list."""
+    import pypdf
+    real = pypdf.PdfReader
+
+    class MiscountingReader:
+        """Answers pypdf's real pages minus the last one, whichever source it is asked to read."""
+
+        def __init__(self, source, *a, **k):
+            self.pages = list(real(source).pages[:-1])
+
+    monkeypatch.setattr(pypdf, "PdfReader", MiscountingReader)
+    with pytest.raises(extract.Corrupt):
+        extract.extract(make(tmp_path / "m.pdf"))
+
+
 @pytest.mark.parametrize("make,exc", [
     (lambda p: fx.pdf_text(p, encrypt=("o", "user-secret")), extract.Encrypted),
     (lambda p: fx.truncated_zip(p), extract.Corrupt),

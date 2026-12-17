@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A PDF whose page tree pypdf and pikepdf count differently keeps all of its pages: the text layer is read from pikepdf's normalized copy, and a file whose counts still differ is skipped as `corrupt`, not silently truncated (#100).
 - The worker's submission empties the shared `in/` and `out/` work directories before it copies the input and after it reads the answer or gives up on the parser, so leftovers of abandoned jobs do not sit in the volume until the parser restarts (#95).
 - The index stops indexing and requiring the 77 accented Spanish stop words (`más`, `también`, `había`, `tenía`, `será`, …) that survive the unaccent-then-stem chain: a folded stop-word dictionary runs between `unaccent` and `spanish_stem`, so a token is dropped with or without the tilde (#27).
 - Extracted page text, headings, file names and query strings are normalized to Unicode NFC, so decomposed (NFD) text from macOS uploads matches (#27).
