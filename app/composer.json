@@ -4,7 +4,8 @@
     "license": "AGPL-3.0-or-later",
     "type": "project",
     "require": {
-        "php": "^8.2"
+        "php": "^8.2",
+        "ext-intl": "*"
     },
     "require-dev": {
         "doctrine/dbal": "^4.0",

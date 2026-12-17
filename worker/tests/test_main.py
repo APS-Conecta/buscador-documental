@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """process(): every failure the loop can meet ends in a reported or abandoned job, never an exception that kills the worker."""
+import json
 import psycopg
 import pytest
 import requests
@@ -49,6 +50,11 @@ def quiet_heartbeat(monkeypatch):
 
 def run(conn, api):
     return main.process(conn, api, "dsn", 1, 1, 7)
+
+
+def written_rows(conn):
+    """The page rows of the worker's write_result call (params[4])."""
+    return json.loads([c for c in conn.calls if "write_result" in c[0]][0][1][4])
 
 
 def test_connection_errors_abandon_the_job(monkeypatch):
@@ -168,21 +174,20 @@ def test_confidence_and_source_reach_write_result(monkeypatch):
 
 
 def test_answers_without_confidence_still_index(monkeypatch):
-    import json
     monkeypatch.setattr(main, "parse", lambda *a: {"status": "ok", "pages": ["uno"]})
     conn = FakeConn()
     assert run(conn, FakeApi()) == "indexed"
-    rows = json.loads([c for c in conn.calls if "write_result" in c[0]][0][1][4])
-    assert rows == [{"page_no": 1, "text": "uno", "ocr_conf": None, "source": "ocr"}]
+    assert written_rows(conn) == [{"page_no": 1, "text": "uno", "ocr_conf": None, "source": "ocr"}]
 
 
 def test_page_text_reaches_the_index_as_nfc(monkeypatch):
-    import json
-    monkeypatch.setattr(main, "parse", lambda *a: {"status": "ok", "pages": ["informacio\u0301n"]})
+    monkeypatch.setattr(main, "parse", lambda *a: {"status": "ok", "pages": ["Arti\u0301culo 1.- informacio\u0301n ma\u0301s"]})
     conn = FakeConn()
     assert run(conn, FakeApi()) == "indexed"
-    rows = json.loads([c for c in conn.calls if "write_result" in c[0]][0][1][4])
-    assert rows[0]["text"] == "informaci\u00f3n"
+    assert written_rows(conn)[0]["text"] == "Art\u00edculo 1.- informaci\u00f3n m\u00e1s"
+    chunks = json.loads([c for c in conn.calls if "write_result" in c[0]][0][1][5])
+    assert chunks[0]["heading"] == "Art\u00edculo 1"
+    assert chunks[0]["text"] == "Art\u00edculo 1.-\ninformaci\u00f3n m\u00e1s"
 
 
 # ---------- S2 review fixes: a bad answer never kills the worker ----------

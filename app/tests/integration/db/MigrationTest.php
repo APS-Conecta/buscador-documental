@@ -65,7 +65,7 @@ class MigrationTest extends DbTestCase {
 		}
 	}
 
-	/** @return list<string> the dictionaries mapped for each word-like token type of the config */
+	/** @return array<string, string> the dictionaries mapped for each word-like token type of the config */
 	private function mapping(PDO $db): array {
 		$rows = $db->query("SELECT tt.alias, m.mapdict::regdictionary::text AS dict FROM pg_ts_config_map m
 			JOIN pg_ts_config c ON c.oid = m.mapcfg
