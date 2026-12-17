@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Per-page OCR policy (ADR-0012): classify every page, OCR only what needs it, report confidence for OCR'd pages."""
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -314,6 +315,75 @@ def test_ocr_version_changes_with_the_policy(monkeypatch):
     pdfocr.version.cache_clear()
     assert pdfocr.version() != a
     pdfocr.version.cache_clear()
+
+
+# ---- ocr_ver (issue 101) ----
+@pytest.mark.parametrize("name,value", [
+    ("ROTATE_THRESHOLD", "3.0"),
+    ("MIN_CHARS", 6),
+    ("MAX_BAD_SHARE", 0.03),
+    ("MIN_LETTER_SHARE", 0.6),
+    ("MIN_ALNUM_SHARE", 0.7),
+    ("SCAN_PIXELS", 2_000_000),
+    ("STOPWORD_CHECK_FROM", 40),
+    ("STOPWORDS", pdfocr.STOPWORDS | {"nueva"}),
+], ids=["rotate-threshold", "min-chars", "max-bad-share", "min-letter-share", "min-alnum-share", "scan-pixels",
+        "stopword-check-from", "stopwords"])
+def test_ocr_version_changes_with_each_policy_setting(monkeypatch, name, value):
+    """Issue 101: ocr_ver is derived from the values the policy uses, so tuning a classification threshold or the
+    stopword list changes it without a manual POLICY bump (ADR-0012 decision 4)."""
+    a = pdfocr.version()
+    monkeypatch.setattr(pdfocr, name, value)
+    pdfocr.version.cache_clear()
+    assert pdfocr.version() != a
+    pdfocr.version.cache_clear()
+
+
+def test_ocr_version_changes_with_an_output_affecting_ocrmypdf_flag(monkeypatch):
+    """Issue 101: a flag in the per-page OCR command changes the stored text, so ocr_ver changes with it; the flags
+    come from _ocr_args, the one definition _ocr_page_once runs."""
+    a = pdfocr.version()
+    real = pdfocr._ocr_args
+    monkeypatch.setattr(pdfocr, "_ocr_args", lambda image=False: [*real(image), "--oversample", "300"])
+    pdfocr.version.cache_clear()
+    assert pdfocr.version() != a
+    pdfocr.version.cache_clear()
+
+
+def test_a_page_timeout_change_keeps_ocr_version(monkeypatch):
+    """Issue 101: PAGE_TIMEOUT, the source of --tesseract-timeout, is a resource limit, not a policy setting:
+    deployments differ in timeouts without getting a different ocr_ver."""
+    a = pdfocr.version()
+    monkeypatch.setattr(pdfocr, "PAGE_TIMEOUT", 60)
+    pdfocr.version.cache_clear()
+    assert pdfocr.version() == a
+    pdfocr.version.cache_clear()
+
+
+def test_ocr_version_keeps_the_policy_name_and_the_answer_bound():
+    """The worker's answer check (main.py) and aps_search.write_result's SQL cap ocr_ver at 300 characters, and the
+    policy name stays human-readable in it (issue 101)."""
+    v = pdfocr.version()
+    assert f"policy={pdfocr.POLICY}" in v
+    assert len(v) <= 300
+
+
+def test_the_page_ocr_command_is_built_from_the_flag_definition_the_version_digests(tmp_path, monkeypatch):
+    """Issue 101: _ocr_page_once builds its ocrmypdf command from _ocr_args, the same definition version() digests,
+    so the command and ocr_ver cannot drift apart; the resource limits stay outside that definition."""
+    cmds = []
+
+    def fake_run(cmd, *a, **k):
+        cmds.append(cmd)
+        return subprocess.CompletedProcess(cmd, 1)     # a nonzero exit stops before the sidecar is read
+
+    monkeypatch.setattr(pdfocr.subprocess, "run", fake_run)
+    with pytest.raises(ocr.OcrFailed):
+        pdfocr._ocr_page_once(str(tmp_path / "in.pdf"), True, str(tmp_path), image=True)
+    flags = pdfocr._ocr_args(image=True)
+    assert cmds[0] == ["ocrmypdf", "--sidecar", str(tmp_path / "side.txt"), "--force-ocr", *flags, "--jobs", "1",
+                       "--tesseract-timeout", str(pdfocr.PAGE_TIMEOUT), "-q",
+                       str(tmp_path / "in.pdf"), str(tmp_path / "out.pdf")]
 
 
 def test_images_are_ocrd_as_one_page(tmp_path):
