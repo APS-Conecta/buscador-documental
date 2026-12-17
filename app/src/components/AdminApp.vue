@@ -12,6 +12,9 @@
 					</NcButton>
 				</div>
 			</NcNoteCard>
+			<NcNoteCard v-if="data.status.worker_pause === 'low_disk'" type="warning" role="status">
+				Queda poco espacio en disco. La indexación se ha pausado automáticamente para proteger la base de datos; la búsqueda sigue funcionando.
+			</NcNoteCard>
 			<NcNoteCard v-if="message" :type="messageType" role="status">
 				{{ message }}
 			</NcNoteCard>

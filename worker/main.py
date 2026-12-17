@@ -8,6 +8,7 @@ import logging
 import math
 import os
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -37,9 +38,10 @@ SUPPORTED_MIMES = {
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "application/vnd.oasis.opendocument.text"}
 SILENT_DB_ERRORS = ("stale_lease", "etag_mismatch", "hash_mismatch", "file_skipped")
+LOW_DISK_FLOOR = 1024 ** 3      # issue 30: while the work volume holds less than this, the loop claims nothing
 
 
-SUPPORTED_SCHEMA = 9           # aps_search.schema_meta.schema_ver this worker was written for (012_server_encrypted.sql)
+SUPPORTED_SCHEMA = 10          # aps_search.schema_meta.schema_ver this worker was written for (013_low_disk.sql)
 
 
 def check_schema(conn):
@@ -127,6 +129,18 @@ def clean_detail(text):
     return re.sub(r"[^\x20-\x7e\u00a1-\u2027\u202a-\uffff]+", " ", str(text))[:300]
 
 
+def check_disk(conn, was_paused):
+    """Issue 30: while the work volume holds less than LOW_DISK_FLOOR the loop claims nothing, so a nearly full volume
+    cannot starve a result write; the pause reason is recorded in aps_search.settings (the status report shows it) and
+    cleared when space returns. Returns the current pause state, so the note moves only on a transition."""
+    paused = shutil.disk_usage(WORK).free < LOW_DISK_FLOOR
+    if paused != was_paused:
+        conn.execute("SELECT aps_search.worker_note(%s)", ("low_disk" if paused else None,))
+        log.warning("work volume %s the %d-byte floor: claiming %s",
+                    "below" if paused else "recovered past", LOW_DISK_FLOOR, "paused" if paused else "resumes")
+    return paused
+
+
 def process(conn, api, dsn, job_id, epoch, file_id):
     """Returns 'indexed', 'abandoned' or 'failed:<reason>'."""
     hb = Heartbeat(dsn, job_id, epoch)
@@ -142,11 +156,24 @@ def process(conn, api, dsn, job_id, epoch, file_id):
         with tempfile.NamedTemporaryFile(suffix=".pdf") as tmp:
             content_hash, n = api.download(file_id, job_id, epoch, meta["etag"], tmp)
             tmp.flush()
-            if n != meta.get("size"):
-                log.warning("job %s: short or long body (%s of %s bytes)", job_id, n, meta.get("size"))
-                return "abandoned"
+            size = meta.get("size", 0)
+            if n != size:
+                if n > MAX_BYTES:
+                    log.warning("job %s: short or long body (%s of %s bytes)", job_id, n, size)
+                    return "abandoned"
+                # Issue 30: the recorded size is stale on External Storage and GroupFolders, so a differing count is
+                # usually the truth, not a broken stream. Read the whole body a second time in the same pass and accept
+                # it only when both passes deliver the exact same bytes; anything else is a file changing under us.
+                tmp.seek(0)
+                tmp.truncate()
+                second_hash, second_n = api.download(file_id, job_id, epoch, meta["etag"], tmp)
+                tmp.flush()
+                if (second_hash, second_n) != (content_hash, n):
+                    log.warning("job %s: the body changed between two reads (%s of %s bytes)", job_id, n, size)
+                    return "abandoned"
+                content_hash, size = second_hash, second_n
             try:
-                answer = parse(job_id, epoch, tmp.name, meta.get("size", 0))
+                answer = parse(job_id, epoch, tmp.name, size)
             except jobbox.ParserUnavailable:
                 log.warning("job %s: parser container did not answer, lease will expire", job_id)
                 return "abandoned"
@@ -324,7 +351,14 @@ def main():
         embedder = embed.Embedder(os.environ["BD_EMBED_URL"], token=token, batch=EMBED_BATCH)
     with psycopg.connect(dsn, autocommit=True) as conn:
         check_schema(conn)
+        low_disk = False
         while True:
+            low_disk = check_disk(conn, low_disk)
+            if low_disk:
+                if once:
+                    return
+                time.sleep(float(os.environ.get("BD_POLL_SECONDS", "2")))
+                continue
             n = run_once(conn, api, dsn, worker_id, embedder)
             if once:
                 return

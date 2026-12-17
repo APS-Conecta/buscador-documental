@@ -9,6 +9,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A file whose recorded size is stale (External Storage, GroupFolders) indexes after two identical reads of the same bytes instead of being abandoned until it is skipped as `internal` (#30).
+- macOS sidecar files (`._name`, `~$name`) never enter the job queue or the skipped list (#30).
+- The worker stops claiming below 1 GiB free on its work volume, records the pause reason and the admin page shows it in Spanish until space returns (#30).
 - The meaning search says it is not enabled when it lacks a profile or validation, not that the service is down (#20).
 - The «Texto reconocido» tab flags an uncertain reading with the same `uncertain_below` threshold the search side resolves: a stored value that is not a whole number 1-99 falls back to 60 on both (#19).
 - The search page, a result's details, the «Texto reconocido» tab, the search's messages and the admin page speak in «tú» (#152).

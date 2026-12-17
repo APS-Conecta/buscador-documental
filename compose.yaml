@@ -140,7 +140,9 @@ volumes:
   bd_nc:
   bd_work:
     driver: local
-    driver_opts: {type: tmpfs, device: tmpfs, o: "size=1g,uid=10001,gid=10001,mode=0700"}
+    # 2 GiB, above the worker's 1 GiB low-disk floor (worker/main.py): a 1 GiB tmpfs sits at the floor once
+    # anything is written to it. The size is a cap; only the pages used are held in memory.
+    driver_opts: {type: tmpfs, device: tmpfs, o: "size=2g,uid=10001,gid=10001,mode=0700"}
 
 # The worker lives on a network with no route to the internet (A-OPS-4, ADR-0015): it reaches the database, Nextcloud and the
 # embedding endpoint by name and nothing else. db and Nextcloud are also on the default network for their loopback ports.
