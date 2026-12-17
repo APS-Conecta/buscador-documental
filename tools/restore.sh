@@ -9,7 +9,8 @@
 # is trusted code for that schema (it can define functions there): restore only backups made with YOUR key.
 #
 # The target must exist and contain the roles bd_owner and bd_worker (cluster-wide), the Nextcloud database user named in the
-# dump's grants, and the extensions unaccent (and vector when the backup has vector tables). It must not already hold aps_search.
+# dump's grants, the extensions unaccent (and vector when the backup has vector tables) and the stop-word file spanish_folded.stop
+# in $SHAREDIR/tsearch_data (db/tsearch_data/spanish_folded.stop). It must not already hold aps_search.
 # Nothing is changed unless every check passes; the restore itself runs in one transaction, and a failure removes the schema again.
 set -euo pipefail
 IN=${1:?usage: restore.sh IN.bak TARGET_DATABASE}
@@ -17,7 +18,7 @@ DB=${2:?usage: restore.sh IN.bak TARGET_DATABASE}
 KEY=${BD_BACKUP_KEY_FILE:?set BD_BACKUP_KEY_FILE to the file holding the encryption key}
 # The schema version this script (and the app that ships it) writes and reads. A backup of any other version is refused: restore
 # it with the app version that made it, then upgrade the app (a newer schema would be read by code that does not know it).
-SUPPORTED_SCHEMA=10
+SUPPORTED_SCHEMA=11
 fail() { echo "restore: $*" >&2; exit 2; }
 # HMAC-SHA256 (RFC 2104) of stdin as lowercase hex, built from plain digests so the key stays off every command line.
 # $1 is the 64-character hex MAC key: exactly one SHA-256 block, used as is (no pre-hashing).
