@@ -60,7 +60,7 @@
 					{{ result.message }}
 				</NcNoteCard>
 				<NcEmptyContent v-else-if="phase === 'idle'" role="status" name="Escribe palabras o una pregunta" description="Se buscan solo los documentos que puedes leer." />
-				<NcEmptyContent v-else-if="phase === 'empty'" role="status" :name="hasActiveFilters ? 'Sin resultados con estos filtros' : 'Sin resultados'" :description="hasActiveFilters ? 'Quita filtros o prueba con menos palabras.' : 'Prueba con menos palabras.'">
+				<NcEmptyContent v-else-if="phase === 'empty'" role="status" :name="hasActiveFilters ? 'Sin resultados con estos filtros' : 'Sin resultados'" :description="emptyDescription">
 					<template v-if="hasActiveFilters" #action>
 						<NcButton variant="secondary" @click="clearFilters">
 							Quitar filtros
@@ -84,7 +84,7 @@
 						</span>
 					</div>
 					<p v-if="result.page.capped" class="bd-cap">
-						Puede haber más documentos de los que se muestran; afina tu búsqueda.
+						{{ CAP_HINT }}
 					</p>
 					<ul class="bd-results">
 						<ResultCard v-for="h in result.hits"
@@ -134,6 +134,8 @@ const SORTS = [
 	{ id: 'name_asc', label: 'Nombre (A-Z)' }, { id: 'name_desc', label: 'Nombre (Z-A)' },
 ]
 const EMPTY = () => ({ status: 'ok', message: '', notice: null, hits: [], page: { from: 0, to: 0, total: 0, capped: false, size: 25 }, cursors: { first: null, prev: null, next: null, last: null } })
+// The cap hint has one source: the results branch and the capped empty state render the same line (issue 102).
+const CAP_HINT = 'Puede haber más documentos de los que se muestran; afina tu búsqueda.'
 
 const state = reactive(parseState(window.location.search))
 const draft = ref(state.q)
@@ -156,6 +158,11 @@ const hasActiveFilters = computed(() => hasFilters(state))
 const scope = computed(() => SCOPES.find((s) => s.patch.owner === state.owner && s.patch.uncertain === state.uncertain)?.id ?? null)
 const defaultSort = computed(() => (state.q ? 'relevance' : 'modified_desc'))
 const summary = computed(() => summaryLine(result.value.page))
+// A capped list can hide the matches the person can read (issue 102): the empty state then carries the cap hint, not advice that widens the query.
+const emptyDescription = computed(() => {
+	if (result.value.page.capped) return CAP_HINT
+	return hasActiveFilters.value ? 'Quita filtros o prueba con menos palabras.' : 'Prueba con menos palabras.'
+})
 // A missing profile or an unvalidated one is a configuration state, not an outage: the copy must not read as one.
 const semanticReason = computed(() => {
 	if (props.readiness.reason === 'coverage') return 'Disponible cuando termine la preparación'
