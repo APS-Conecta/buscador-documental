@@ -64,11 +64,27 @@ def _unlink(*paths: str) -> None:
     for p in paths:
         try:
             if stat.S_ISDIR(os.lstat(p).st_mode):
-                shutil.rmtree(p)
+                _rmtree(p)
             else:
                 os.unlink(p)
         except FileNotFoundError:
             pass
+
+
+def _rmtree(p: str) -> None:
+    """`shutil.rmtree` for a tree this uid owns: the tree's planter — a child of this parser — runs under the same
+    uid, so it can leave directories carrying no permission bits (umask 0o777), which a plain rmtree cannot even
+    list under the image's non-root uid 10001. Each directory gets the owner's rwx back, top down, and the removal
+    is retried; a tree this uid does not own fails as a plain rmtree would. `os.walk` descends into real directories
+    only, and `shutil.rmtree` keeps refusing symlinks, so no link is ever followed."""
+    try:
+        shutil.rmtree(p)
+    except PermissionError:
+        os.chmod(p, 0o700)
+        for root, dirs, _ in os.walk(p):
+            for name in dirs:
+                os.chmod(os.path.join(root, name), 0o700)
+        shutil.rmtree(p)
 
 
 def _create(path: str, mode: str = "w"):

@@ -208,14 +208,19 @@ def test_the_result_is_published_after_the_request_files_are_gone(work, tmp_path
 
 
 def test_purge_removes_leftovers_from_a_previous_life(work, tmp_path):
-    """Whatever a previous life left: files, non-empty directories in `in/` and `out/`, and a symlink to a directory
-    outside the volume, removed as a link. `purge` empties both directories (issue 97)."""
+    """Whatever a previous life left: files, non-empty directories in `in/` and `out/`, a directory tree with no
+    permission bits, and a symlink to a directory outside the volume, removed as a link. `purge` empties both
+    directories (issue 97)."""
     outside = tmp_path / "elsewhere"
     outside.mkdir()
     (outside / "keep.txt").write_text("kept")
     open(os.path.join(work, "in", "old.req.json"), "w").write("{}")
     os.mkdir(os.path.join(work, "in", "old.bin"))
     open(os.path.join(work, "in", "old.bin", "page.png"), "w").write("x")
+    # umask 0o777: the previous life's child planted a tree a plain rmtree cannot list as the image's non-root uid
+    os.makedirs(os.path.join(work, "in", "old2.bin", "sub"))
+    os.chmod(os.path.join(work, "in", "old2.bin", "sub"), 0)
+    os.chmod(os.path.join(work, "in", "old2.bin"), 0)
     os.makedirs(os.path.join(work, "out", "old.json.tmp"))
     open(os.path.join(work, "out", "old.json.tmp", "left.txt"), "w").write("x")
     os.symlink(outside, os.path.join(work, "out", "old.json"))
@@ -391,10 +396,13 @@ def test_a_fifo_in_the_request_directory_gets_an_error_answer(work):
     "os.mkdir(sys.argv[2])",
     "os.unlink(sys.argv[2] + '.err'); os.mkdir(sys.argv[2] + '.err')",
     "os.mkdir(sys.argv[2] + '.extra')",
-], ids=["result", "stderr-sidecar", "budget-sidecar"])
+    # umask 0o777: a tree even its owner cannot list, so a plain rmtree fails under the image's non-root uid
+    "os.mkdir(sys.argv[2]); os.mkdir(sys.argv[2] + '/sub'); os.chmod(sys.argv[2] + '/sub', 0); os.chmod(sys.argv[2], 0)",
+], ids=["result", "stderr-sidecar", "budget-sidecar", "mode-000-tree"])
 def test_a_directory_at_a_cleanup_name_still_answers_the_request(work, tmp_path, planted):
-    """A compromised child can leave a directory where cleanup expects a file. The request is answered once with
-    an error, the request files are removed, and the work volume holds only the answer (issue 97)."""
+    """A compromised child can leave a directory where cleanup expects a file — even one whose permission bits deny
+    the owner, since the child runs under the parser's own uid. The request is answered once with an error, the
+    request files are removed, and the work volume holds only the answer (issue 97)."""
     runs = tmp_path / "runs"
     open(os.path.join(work, "in", "j97.bin"), "wb").write(b"%PDF")
     json.dump({"kind": "pdf", "input": "x", "timeout": 5}, open(os.path.join(work, "in", "j97.req.json"), "w"))
