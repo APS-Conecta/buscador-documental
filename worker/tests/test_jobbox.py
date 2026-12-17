@@ -134,7 +134,7 @@ def test_job_ids_cannot_escape_the_work_directory(work, tmp_path):
 
 def test_a_handled_request_is_not_run_a_second_time(work, tmp_path):
     runs = tmp_path / "runs"
-    code = f"import json,sys; open(r'{runs}','a').write('x'); json.dump({{'status':'ok','pages':[]}}, open(sys.argv[2],'w'))"
+    code = f"import json,sys; {counter(runs)}; json.dump({{'status':'ok','pages':[]}}, open(sys.argv[2],'w'))"
     src = tmp_path / "a.pdf"
     src.write_bytes(b"%PDF")
     jobbox.prepare(work)
@@ -161,6 +161,11 @@ def test_a_stale_result_with_the_same_id_is_not_mistaken_for_the_answer(work, tm
 def write_req(work, job_id, body):
     jobbox.prepare(work)
     open(os.path.join(work, "in", f"{job_id}.req.json"), "w").write(body)
+
+
+def counter(path):
+    """Child code that marks one run; the test asserts the child ran exactly once."""
+    return f"open(r'{path}','a').write('x')"
 
 
 @pytest.mark.parametrize("body", ["not json", "[]", '{"timeout": "soon"}', '{"timeout": -5}', '{"timeout": 99999}', ""])
@@ -202,11 +207,21 @@ def test_the_result_is_published_after_the_request_files_are_gone(work, tmp_path
     assert seen["in_dir"] == []
 
 
-def test_purge_removes_leftovers_from_a_previous_life(work):
+def test_purge_removes_leftovers_from_a_previous_life(work, tmp_path):
+    """Whatever a previous life left: files, non-empty directories in `in/` and `out/`, and a symlink to a directory
+    outside the volume, removed as a link. `purge` empties both directories (issue 97)."""
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("kept")
     open(os.path.join(work, "in", "old.req.json"), "w").write("{}")
-    open(os.path.join(work, "out", "old.json"), "w").write("{}")
+    os.mkdir(os.path.join(work, "in", "old.bin"))
+    open(os.path.join(work, "in", "old.bin", "page.png"), "w").write("x")
+    os.makedirs(os.path.join(work, "out", "old.json.tmp"))
+    open(os.path.join(work, "out", "old.json.tmp", "left.txt"), "w").write("x")
+    os.symlink(outside, os.path.join(work, "out", "old.json"))
     jobbox.purge(work)
     assert os.listdir(os.path.join(work, "in")) == [] and os.listdir(os.path.join(work, "out")) == []
+    assert (outside / "keep.txt").read_text() == "kept", "the symlink is removed, never the directory it points to"
 
 
 @pytest.mark.parametrize("cmd,data", [
@@ -334,10 +349,17 @@ def test_an_entry_at_the_answer_staging_name_is_replaced(work, tmp_path):
     assert not t.is_alive(), "the parser finished the request and can serve the next one"
 
 
-def test_an_entry_at_the_stderr_name_is_replaced(work, tmp_path):
+@pytest.mark.parametrize("entry", ["fifo", "directory"])
+def test_an_entry_at_the_stderr_name_is_replaced(work, tmp_path, entry):
+    """The child's stderr name is unlinked before the file is created, whatever entry sits there: a leftover
+    directory made every later pass raise before the child started (issue 97)."""
     src = tmp_path / "a.pdf"
     src.write_bytes(b"%PDF")
-    os.mkfifo(os.path.join(work, "out", "j27.json.tmp.err"))
+    errp = os.path.join(work, "out", "j27.json.tmp.err")
+    if entry == "fifo":
+        os.mkfifo(errp)
+    else:
+        os.mkdir(errp)
     t = serve_in_thread(work, child(ECHO))
     out = finishes_within(lambda: jobbox.submit(work, "j27", str(src), {"kind": "pdf", "n": 1}, timeout=2, grace=1), 5)
     assert out == {"status": "ok", "pages": ["x"]}
@@ -362,6 +384,47 @@ def test_a_fifo_in_the_request_directory_gets_an_error_answer(work):
     assert not os.listdir(os.path.join(work, "in"))
     ans = json.load(open(os.path.join(work, "out", "a0.json")))
     assert ans["status"] == "error" and ans["reason"] == "internal"
+
+
+# ---------- issue 97: a directory left at a cleanup name never blocks the answer ----------
+@pytest.mark.parametrize("planted", [
+    "os.mkdir(sys.argv[2])",
+    "os.unlink(sys.argv[2] + '.err'); os.mkdir(sys.argv[2] + '.err')",
+    "os.mkdir(sys.argv[2] + '.extra')",
+], ids=["result", "stderr-sidecar", "budget-sidecar"])
+def test_a_directory_at_a_cleanup_name_still_answers_the_request(work, tmp_path, planted):
+    """A compromised child can leave a directory where cleanup expects a file. The request is answered once with
+    an error, the request files are removed, and the work volume holds only the answer (issue 97)."""
+    runs = tmp_path / "runs"
+    open(os.path.join(work, "in", "j97.bin"), "wb").write(b"%PDF")
+    json.dump({"kind": "pdf", "input": "x", "timeout": 5}, open(os.path.join(work, "in", "j97.req.json"), "w"))
+    code = f"import os,sys; {counter(runs)}; {planted}"
+    assert jobbox.serve_once(work, child(code), wait=1) is True, "a bad entry never raises past serve_once"
+    assert jobbox.serve_once(work, child(code), wait=0.3) is False, "the request is gone: the child never reruns"
+    ans = json.load(open(os.path.join(work, "out", "j97.json")))
+    assert ans["status"] == "error" and ans["reason"] == "ocr_failed"
+    assert os.listdir(os.path.join(work, "in")) == [], "the request and input are removed"
+    assert os.listdir(os.path.join(work, "out")) == ["j97.json"], "the directory the child left goes with the staging files"
+    assert runs.read_text() == "x", "the child ran exactly once"
+
+
+def test_a_directory_at_the_answer_name_is_refused_and_removed(work, tmp_path):
+    """A directory at out/<id>.json appearing while the request is pending is read as a failed answer, and the
+    submission's cleanup removes it, so the next job starts from an empty work volume (issue 97). The squatter
+    thread stands in for the compromised child that leaves it there."""
+    src = tmp_path / "a.pdf"
+    src.write_bytes(b"%PDF")
+
+    def squatter():
+        req = os.path.join(work, "in", "j97.req.json")
+        while not os.path.exists(req):              # the request is pending: the child had its turn
+            time.sleep(0.01)
+        os.mkdir(os.path.join(work, "out", "j97.json"))
+
+    threading.Thread(target=squatter, daemon=True).start()
+    out = jobbox.submit(work, "j97", str(src), {"kind": "pdf"}, timeout=2, grace=1)
+    assert out["status"] == "error" and out["reason"] == "ocr_failed"
+    assert os.listdir(os.path.join(work, "in")) == [] and os.listdir(os.path.join(work, "out")) == []
 
 
 # ---------- a child's temp files never outlive it ----------

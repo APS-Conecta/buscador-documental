@@ -46,7 +46,7 @@ def purge(work: str) -> None:
     for d in ("in", "out"):
         for name in os.listdir(os.path.join(work, d)):
             try:
-                os.unlink(os.path.join(work, d, name))
+                _unlink(os.path.join(work, d, name))
             except OSError:
                 pass
 
@@ -58,9 +58,15 @@ def _check_id(job_id: str) -> str:
 
 
 def _unlink(*paths: str) -> None:
+    """The one removal rule for the work volume: whatever entry is at a name goes — a regular file, the link itself,
+    a FIFO, or a directory tree — without following symlinks: `os.lstat` decides the type, `shutil.rmtree` refuses a
+    symlink and never follows one inside the tree. A name that is already gone is fine; any other error propagates."""
     for p in paths:
         try:
-            os.unlink(p)
+            if stat.S_ISDIR(os.lstat(p).st_mode):
+                shutil.rmtree(p)
+            else:
+                os.unlink(p)
         except FileNotFoundError:
             pass
 
