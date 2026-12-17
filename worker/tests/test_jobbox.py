@@ -517,3 +517,31 @@ def test_cleanup_spares_other_requests_and_the_heartbeat(work, temp_root):
     assert os.path.exists(os.path.join(inbox, "b2.bin")) and os.path.exists(os.path.join(inbox, "b2.req.json"))
     assert json.load(open(os.path.join(work, "out", "a1.json"))) == {"status": "ok", "pages": ["x"]}
     assert sorted(os.listdir(temp_root)) == ["ready"]
+
+
+# ---------- issue 99: the parser stays healthy while a long parse runs ----------
+def test_the_liveness_signal_fires_while_a_child_runs(work, tmp_path):
+    """Issue 99: the health file is refreshed while a long parse runs, from the budget poll that watches the
+    child, so the parser container stays healthy through a parse of any budget and a wedged loop still goes
+    unhealthy. The child runs 4 s; the ready file, touched only through the liveness callback, never gets older
+    than 2 s while it runs."""
+    ready = tmp_path / "ready"          # stands in for /tmp/ready: parserd owns the real path, jobbox only calls back
+    ready.touch()
+    write_req(work, "j99", '{"timeout": 10}')
+    ages = []
+    stop = threading.Event()
+
+    def watcher():
+        while not stop.is_set():
+            ages.append(time.time() - ready.stat().st_mtime)
+            time.sleep(0.1)
+
+    threading.Thread(target=watcher, daemon=True).start()
+    code = "import json,sys,time; time.sleep(4); json.dump({'status':'ok','pages':['x']}, open(sys.argv[2],'w'))"
+    try:
+        assert jobbox.serve_once(work, child(code), wait=1, alive=ready.touch) is True
+    finally:
+        stop.set()
+    assert ages, "the watcher sampled the ready file while the child ran"
+    assert max(ages) < 2, f"the ready file went stale during the parse: oldest {max(ages):.1f} s"
+    assert json.load(open(os.path.join(work, "out", "j99.json"))) == {"status": "ok", "pages": ["x"]}
