@@ -12,6 +12,7 @@ its sidecar for a whole document. Confidence is the mean Tesseract word confiden
 A page carrying a scan-sized image is always OCR'd, whatever its text layer says. Known limit: a born-digital page whose
 layer is wrong but has no large image passes if the layer looks like prose or a valid table."""
 import csv
+import hashlib
 import io
 import os
 import re
@@ -73,9 +74,32 @@ def _fold(w: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", w) if not unicodedata.combining(c))
 
 
+def _ocr_args(image: bool = False) -> list:
+    """The output-affecting ocrmypdf arguments: one definition for _ocr_page_once (which runs them) and version()
+    (which digests them), so the command and ocr_ver cannot drift (issue 101). Built at call time from the module
+    constants, so a changed threshold moves both the command and the digest with no edit here; the raster input's
+    assumed DPI changes the OCR text, so the image flag is policy too."""
+    args = ["--deskew", "--rotate-pages", "--rotate-pages-threshold", ROTATE_THRESHOLD, "-l", LANGS,
+            "--output-type", "pdf", "--optimize", "0"]
+    if image:
+        args += ["--image-dpi", "300"]
+    return args
+
+
+# The confidence pass's output-affecting arguments (page_confidence): the rasterisation and the TSV call decide
+# ocr_conf, so version() digests them too (issue 101).
+RASTER_ARGS = ("-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dFirstPage=1", "-dLastPage=1", "-sDEVICE=pnggray", "-r200")
+TSV_ARGS = ("-l", LANGS, "tsv")
+
+
 @lru_cache(maxsize=1)
 def version() -> str:
-    return f"{ocr.version()}; policy={POLICY}"
+    """Tool versions plus the policy name and a digest of the policy's settings, so any threshold or flag change
+    alters ocr_ver with no manual POLICY bump (ADR-0012 decision 4). PAGE_TIMEOUT and --jobs are resource limits,
+    not policy: they stay out, so deployments with different limits share one ocr_ver."""
+    settings = (MIN_CHARS, MAX_BAD_SHARE, MIN_LETTER_SHARE, MIN_ALNUM_SHARE, SCAN_PIXELS, STOPWORD_CHECK_FROM,
+                sorted(STOPWORDS), _ocr_args(), _ocr_args(image=True), RASTER_ARGS, TSV_ARGS)
+    return f"{ocr.version()}; policy={POLICY}; flags={hashlib.sha256(repr(settings).encode()).hexdigest()}"
 
 
 SKIP_MARKER = "[OCR skipped"
@@ -97,12 +121,11 @@ def ocr_page(src: str, force: bool, workdir: str, image: bool = False) -> tuple:
 def _ocr_page_once(src: str, force: bool, workdir: str, image: bool = False) -> tuple:
     sidecar = os.path.join(workdir, "side.txt")
     out_pdf = os.path.join(workdir, "out.pdf")
-    cmd = ["ocrmypdf", "--sidecar", sidecar, "--force-ocr" if force else "--skip-text", "--deskew", "--rotate-pages",
-           "--rotate-pages-threshold", ROTATE_THRESHOLD, "-l", LANGS, "--output-type", "pdf", "--optimize", "0", "--jobs", "1",
+    cmd = ["ocrmypdf", "--sidecar", sidecar, "--force-ocr" if force else "--skip-text", *_ocr_args(image),
+           # resource limits, not policy: a deployment's PAGE_TIMEOUT must not change ocr_ver (issue 101)
+           "--jobs", "1",
            # tesseract's own limit makes ocrmypdf exit 0 with a blank page, so it must never fire before this call's timeout
            "--tesseract-timeout", str(PAGE_TIMEOUT), "-q"]
-    if image:
-        cmd += ["--image-dpi", "300"]
     try:
         r = subprocess.run(cmd + [src, out_pdf], capture_output=True, text=True, timeout=PAGE_TIMEOUT)
     except subprocess.TimeoutExpired as e:
@@ -118,14 +141,13 @@ def page_confidence(pdf: str, workdir: str) -> float:
     """Mean Tesseract word confidence over the rasterised first page of `pdf`."""
     png = os.path.join(workdir, "page.png")
     try:
-        r = subprocess.run(["gs", "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dFirstPage=1", "-dLastPage=1", "-sDEVICE=pnggray",
-                            "-r200", f"-sOutputFile={png}", pdf], capture_output=True, timeout=PAGE_TIMEOUT)
+        r = subprocess.run(["gs", *RASTER_ARGS, f"-sOutputFile={png}", pdf], capture_output=True, timeout=PAGE_TIMEOUT)
     except subprocess.TimeoutExpired as e:
         raise OcrTimeout() from e
     if r.returncode != 0 or not os.path.exists(png):
         raise OcrFailed("rasterising for confidence failed")
     try:
-        t = subprocess.run(["tesseract", png, "stdout", "-l", LANGS, "tsv"], capture_output=True, text=True,
+        t = subprocess.run(["tesseract", png, "stdout", *TSV_ARGS], capture_output=True, text=True,
                            timeout=PAGE_TIMEOUT)
     except subprocess.TimeoutExpired as e:
         raise OcrTimeout() from e
