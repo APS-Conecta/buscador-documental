@@ -9,9 +9,10 @@ namespace OCA\BuscadorDocumental\Search;
 use RuntimeException;
 
 /**
- * Query-time expansion of the APS acronym dictionary (S4 design section 4). For a query it returns extra plain phrases and, for
- * each, the folded query words that phrase stands for; the caller builds the tsquery, so no tsquery operator text is ever built
- * here. Ambiguous keys are never expanded and an ambiguous key's expansion never adds the key.
+ * Query-time expansion of the APS acronym dictionary (S4 design section 4). For a query it returns extra plain phrases and,
+ * for each, the folded query words that phrase stands for, and the folded words the query asks for with the negated spans left
+ * out; the caller builds the tsquery, so no tsquery operator text is ever built here. Ambiguous keys are never expanded and an
+ * ambiguous key's expansion never adds the key.
  */
 final class Glossary {
 	public const MAX_ALTERNATIVES = 5;
@@ -61,6 +62,24 @@ final class Glossary {
 		$text = strtr(mb_strtolower($text, 'UTF-8'), self::FOLD);
 		$text = preg_replace('/[^a-z0-9]+/', ' ', $text) ?? '';
 		return trim($text);
+	}
+
+	/**
+	 * The folded words the query asks for, the one reader of the `websearch_to_tsquery` syntax the search legs share: a `-` that
+	 * starts a word or a quoted phrase, or a lone `-` before one, negates that span, so its words are left out; a hyphen inside a
+	 * word (`CIE-10`) stays part of it, and a `-` inside quotes is literal text.
+	 *
+	 * @return list<string>
+	 */
+	public static function positiveWords(string $query): array {
+		$spans = [];
+		$masked = preg_replace_callback('/"[^"]*"?/', static function (array $m) use (&$spans): string {
+			$spans[] = $m[0];
+			return "\x01" . (count($spans) - 1) . "\x01";
+		}, $query) ?? '';
+		$masked = preg_replace('/(?<!\S)-(?:[^\s"]+|\s+[^\s"]+)/', ' ', $masked) ?? '';
+		$kept = preg_replace_callback('/\x01(\d+)\x01/', static fn (array $m): string => $spans[(int)$m[1]] ?? '', $masked) ?? '';
+		return array_values(array_filter(explode(' ', self::fold($kept)), static fn (string $t): bool => $t !== ''));
 	}
 
 	/** @return list<string> at most MAX_ALTERNATIVES folded phrases, in query order */

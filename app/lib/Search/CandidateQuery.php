@@ -31,8 +31,8 @@ class CandidateQuery {
 
 	/**
 	 * Keyword leg. $pairs are the glossary's [folded query words, alternative]: the strict pass lets each alternative stand for
-	 * its words, the OR relaxation adds it as one more term; $relax: null = relax only when the strict pass is thin, true = only
-	 * the OR form, false = strict only.
+	 * its words, the OR relaxation adds it as one more term when the query asks for its words (a `-` span never does);
+	 * $relax: null = relax only when the strict pass is thin, true = only the OR form, false = strict only.
 	 *
 	 * @param list<array{0: string, 1: string}> $pairs
 	 * @return array{0: list<array{file_id: int, chunk_id: int}>, 1: bool} the candidates, and whether a candidate window of a pass
@@ -50,7 +50,7 @@ class CandidateQuery {
 		if ($relax === false || ($relax === null && count($strict) >= self::THIN)) {
 			return [$strict, $strictFull];
 		}
-		$or = $this->relaxedTsquery($query, array_column($pairs, 1));
+		$or = $this->relaxedTsquery($query, $pairs);
 		if ($or === null) {
 			return [$strict, $strictFull];
 		}
@@ -157,11 +157,14 @@ class CandidateQuery {
 		$sql = $t;
 		$params = [$query];
 		$folded = Glossary::fold($query);
+		$positive = implode(' ', Glossary::positiveWords($query));
 		// A shorter span rewritten first takes the words that a longer span containing it needs.
 		usort($pairs, static fn (array $a, array $b): int => substr_count($b[0], ' ') <=> substr_count($a[0], ' '));
 		foreach ($pairs as [$words, $alternative]) {
-			if ($words === $folded) {
-				// The alternative stands for the whole query ("REM", or a stopword key such as "LES" whose own tsquery is empty).
+			// The alternative stands for the whole query ("REM", or a stopword key such as "LES" whose own tsquery is empty), but
+			// only while the query negates nothing: a negated span is rewritten inside the parsed query below, so the exclusion
+			// still covers the expansion.
+			if ($words === $folded && $folded === $positive) {
 				$sql = "$sql || $t";
 				$params[] = $alternative;
 				continue;
@@ -175,24 +178,31 @@ class CandidateQuery {
 		return [$sql, $params];
 	}
 
-	/** @param list<string> $alternatives @return array{0: string, 1: list<string>}|null null when OR would equal the strict form */
-	private function relaxedTsquery(string $query, array $alternatives): ?array {
-		$terms = $this->words($query);
+	/** @param list<array{0: string, 1: string}> $pairs @return array{0: string, 1: list<string>}|null null when fewer than two positive words leave nothing to relax */
+	private function relaxedTsquery(string $query, array $pairs): ?array {
+		$terms = $this->words($query);                // the positive words only: an excluded word never joins the OR
 		if (count($terms) < 2) {
 			return null;
 		}
 		$rare = array_values(array_diff($terms, $this->commonTerms($terms)));
-		$terms = $rare === [] ? $terms : $rare;       // all common, or no statistics yet: all of them stay
+		$or = $rare === [] ? $terms : $rare;       // all common, or no statistics yet: all of them stay
 		$sql = 'to_tsquery(' . self::CFG . ', ?)';
-		foreach ($alternatives as $_) {
+		$params = [implode(' | ', $or)];
+		foreach ($pairs as [$standsFor, $alternative]) {
+			// An alternative whose words the query negates stands for an excluded span: the strict pass negates it there,
+			// so the OR leaves it out instead of searching it.
+			if (array_diff(explode(' ', $standsFor), $terms) !== []) {
+				continue;
+			}
 			$sql .= ' || websearch_to_tsquery(' . self::CFG . ', ?)';
+			$params[] = $alternative;
 		}
-		return [$sql, [implode(' | ', $terms), ...$alternatives]];
+		return [$sql, $params];
 	}
 
-	/** @return list<string> the distinct folded words of the query, at most MAX_RELAX_TERMS */
+	/** @return list<string> the distinct positive folded words of the query (the spans a `-` negates are left out), at most MAX_RELAX_TERMS */
 	private function words(string $query): array {
-		$terms = array_values(array_unique(array_filter(explode(' ', Glossary::fold($query)), static fn (string $t): bool => $t !== '')));
+		$terms = array_values(array_unique(Glossary::positiveWords($query)));
 		return array_slice($terms, 0, self::MAX_RELAX_TERMS);
 	}
 
