@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A parked outbox row settles together with a later successful event of the same `(file, kind)`: `Outbox::done()` also settles the parked rows of the ids it is given (a row only means "re-evaluate this file", ADR-0013), so the pending and parked counts, the `outbox` check of `occ buscador:doctor` and the `buscador_outbox_parked` gauge clear instead of staying forever after a transient outage (#108).
 - A search link whose `desde` or `hasta` date does not exist on the calendar (`2026-02-31`) falls back to the default for that field, so the search runs without the date bound instead of showing the date-format warning over an empty date field (#107).
 - A relaxed Exacta search reads the word statistics once: when the OR relaxation runs (a `relax: true` search, or a thin strict pass), it reuses the answer the strict pass already read from `pg_stats` instead of asking the same question again, saving three round trips to the primary (#106).
 - A search that fell back to keyword results shows the fallback notice on every cursor page, not only page 1 (#103).

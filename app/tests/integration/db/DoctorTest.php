@@ -8,6 +8,7 @@ namespace OCA\BuscadorDocumental\Tests\integration\db;
 
 use OCA\BuscadorDocumental\Acl\ExclusionChecker;
 use OCA\BuscadorDocumental\Db\IndexDb;
+use OCA\BuscadorDocumental\Index\Outbox;
 use OCA\BuscadorDocumental\Ops\Doctor;
 use OCA\BuscadorDocumental\Scope\Settings;
 use OCA\BuscadorDocumental\Search\CandidateQuery;
@@ -140,6 +141,16 @@ class DoctorTest extends DbTestCase {
 		$this->assertSame('warn', $this->statusOf('permission_backlog'));
 		$this->app()->exec("UPDATE aps_search.file_state SET acl_dirty_since = now() - interval '8 hours'");
 		$this->assertSame('fail', $this->statusOf('permission_backlog'));
+	}
+
+	public function testAParkedRowSettledByALaterEventDropsTheOutboxWarning(): void {
+		$db = new IndexDb($this->connection($this->app()));
+		$outbox = new Outbox($db);
+		$this->app()->exec("INSERT INTO aps_search.outbox (file_id, kind, attempts) VALUES (1, 'file', 5)");       // parked long ago
+		$this->assertSame('warn', $this->statusOf('outbox'));
+		$outbox->touch(1, 'file');                                        // the file changes again after the outage
+		$outbox->done(array_column($outbox->claim(10), 'id'));           // the new event is evaluated successfully
+		$this->assertSame('ok', $this->statusOf('outbox'), 'the settled evaluation clears the parked row and the warning');
 	}
 
 	public function testReconciliationAgeCountsOnlyWhenThereAreScopeRules(): void {
