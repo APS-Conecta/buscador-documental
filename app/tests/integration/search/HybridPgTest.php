@@ -98,6 +98,14 @@ class HybridPgTest extends DbTestCase {
 		return array_map(static fn (array $r): int => (int)$r['file_id'], $rows);
 	}
 
+	/** Seeds files $from..$to as one chunk each, all with the same $text and $mime, readable by the test user; no page row (the chunk table needs none). */
+	private function seedCorpus(int $from, int $to, string $text, string $mime): void {
+		$a = $this->app();
+		$a->exec("INSERT INTO aps_search.file_acl (file_id, principals) SELECT g, ARRAY['u:b'] FROM generate_series($from, $to) g");
+		$a->prepare("INSERT INTO aps_search.file_meta (file_id, name, mime, mtime, ancestors) SELECT g, 'n', ?, 1, ARRAY[1]::bigint[] FROM generate_series($from, $to) g")->execute([$mime]);
+		$a->prepare("INSERT INTO aps_search.chunk (file_id, page_no, ord, text) SELECT g, 1, 0, ? FROM generate_series($from, $to) g")->execute([$text]);
+	}
+
 	/** @return list<int> the files of the strict keyword pass for $q with the shipped glossary, sorted */
 	private function strictWithGlossary(string $q): array {
 		$glossary = Glossary::fromFile(__DIR__ . '/../../../lib/Search/glossary.json');
@@ -153,6 +161,34 @@ class HybridPgTest extends DbTestCase {
 		$this->assertSame([7], $this->strictWithGlossary('informe del centro de salud familiar de junio'), 'a multi-word expansion inside a longer query');
 	}
 
+	public function testAnExcludedWordIsNeverASearchedWord(): void {
+		$this->doc(1, ['u:b'], 'protocolo PSCV vigente');
+		$this->doc(2, ['u:b'], 'programa de salud cardiovascular');
+		$this->doc(3, ['u:b'], 'protocolo del programa de salud cardiovascular');
+		$this->doc(4, ['u:b'], 'informe PSCV trimestral');
+		$this->doc(5, ['u:b'], 'informe del resumen estadístico mensual de junio');
+		$this->doc(6, ['u:b'], 'resumen estadístico mensual de mayo');
+		$this->doc(7, ['u:b'], 'informe CESFAM de junio');
+		$this->doc(8, ['u:b'], 'CESFAM de mayo');
+		$this->doc(9, ['u:b'], 'informe de diabetes');
+		$this->doc(10, ['u:b'], 'diabetes tipo dos');
+		$this->doc(11, ['u:b'], 'informe del centro');
+		$q = $this->query();
+		$set = $this->scopeArray();
+		$ranked = function (string $query, array $pairs, ?bool $relax = null) use ($q, $set): array {
+			$files = $this->files($q->exacta($query, $pairs, $set, new Filters(), 10, $relax)[0]);
+			sort($files);
+			return $files;
+		};
+		$pscv = [['pscv', 'programa de salud cardiovascular']];
+		$rem = [['rem', 'resumen estadistico mensual']];
+		$this->assertSame([2, 4], $ranked('pscv -protocolo', $pscv), 'the OR relaxation never searches the excluded word (files 1 and 3 hold it)');
+		$this->assertSame([7], $ranked('junio -REM', $rem), 'an excluded key also keeps its expansion out of the relaxation (5 and 6 hold it)');
+		$this->assertSame([4, 5, 7, 11], $ranked('informe -diabetes', []), 'one positive word alone leaves no relaxed pass to add the excluded one back');
+		$this->assertSame([5, 6, 7, 8, 9, 10, 11], $ranked('-pscv', $pscv, false), 'the whole-query alternative never stands for an excluded span, and the negation covers the expansion');
+		$this->assertSame([1, 2, 3, 4, 5, 7], $ranked('pscv junio -rem', [$pscv[0], $rem[0]]), 'an alternative whose words are excluded stays out of the OR (file 6 matches it alone)');
+	}
+
 	public function testNestedAndHyphenatedGlossarySpansKeepTheirExpansion(): void {
 		$this->doc(1, ['u:b'], 'control EMPAM del adulto mayor');
 		$this->doc(2, ['u:b'], 'codigo clasificacion internacional de enfermedades 10 version asignado');
@@ -192,10 +228,7 @@ class HybridPgTest extends DbTestCase {
 
 	public function testFiltersApplyBeforeThePreLimitSoARestrictiveFilterStillFindsOldMatches(): void {
 		$this->doc(1, ['u:b'], 'hemoglobina antigua', null, 'application/pdf');
-		$a = $this->app();
-		$a->exec("INSERT INTO aps_search.file_acl (file_id, principals) SELECT g, ARRAY['u:b'] FROM generate_series(100, 10150) g");
-		$a->exec("INSERT INTO aps_search.file_meta (file_id, name, mime, mtime, ancestors) SELECT g, 'n', 'image/png', 1, ARRAY[1]::bigint[] FROM generate_series(100, 10150) g");
-		$a->exec("INSERT INTO aps_search.chunk (file_id, page_no, ord, text) SELECT g, 1, 0, 'hemoglobina reciente' FROM generate_series(100, 10150) g");
+		$this->seedCorpus(100, 10150, 'hemoglobina reciente', 'image/png');
 		$q = $this->query();
 		[$unfiltered, $full] = $q->exacta('hemoglobina', [], $this->scopeArray(), new Filters(), 20000);
 		$this->assertNotContains(1, $this->files($unfiltered), 'unfiltered: only the newest 10 000 chunks are ranked');
@@ -203,7 +236,7 @@ class HybridPgTest extends DbTestCase {
 		[$pdf, $full] = $q->exacta('hemoglobina', [], $this->scopeArray(), new Filters(mimes: ['application/pdf']), 10);
 		$this->assertSame([1], $this->files($pdf), 'the filter runs before the pre-limit');
 		$this->assertFalse($full, 'one match does not fill the window');
-		$a->exec('ANALYZE aps_search.chunk');                                    // both words of the next query are now known to be common
+		$this->app()->exec('ANALYZE aps_search.chunk');                           // both words of the next query are now known to be common
 		$this->assertTrue($q->exacta('hemoglobina reciente', [], $this->scopeArray(), new Filters(), 100, relax: true)[1], 'relaxed pass, every word common: the 2 000 window is full');
 		$this->assertFalse($q->exacta('antigua inexistente', [], $this->scopeArray(), new Filters(), 100, relax: true)[1], 'relaxed pass led by a rare word: one match in the 10 000 window');
 	}
@@ -335,5 +368,23 @@ class HybridPgTest extends DbTestCase {
 		$broad->narrowFiles = 0;                                               // the plan for readers of many files
 		$this->assertSame($onlyRare, $this->files($broad->exacta('comunisimo rarisimo', [], $this->scopeArray(), new Filters(), 100, relax: true)[0]));
 		$this->assertSame($this->files($q->exacta('comunisimo', [], $this->scopeArray(), new Filters(), 100, relax: false)[0]), $this->files($broad->exacta('comunisimo', [], $this->scopeArray(), new Filters(), 100, relax: false)[0]));
+	}
+
+	public function testTheOrRelaxationJoinsAtMostTwelvePositiveWords(): void {
+		$this->doc(1, ['u:b'], 'palabraunica');
+		$twelve = implode(' ', [...array_map(static fn (int $i): string => "inexistente$i", range(1, 11)), 'palabraunica']);
+		$thirteen = "inexistentecero $twelve";
+		$q = $this->query();
+		$this->assertSame([1], $this->files($q->exacta($twelve, [], $this->scopeArray(), new Filters(), 10, relax: true)[0]), 'the twelfth word joins the OR');
+		$this->assertSame([], $this->files($q->exacta($thirteen, [], $this->scopeArray(), new Filters(), 10, relax: true)[0]), 'the thirteenth word stays out: at most MAX_RELAX_TERMS words join');
+	}
+
+	public function testTheSearchPlanIsChosenFromThePositiveWordsAlone(): void {
+		$this->seedCorpus(1, 2500, 'informe relleno', 'application/pdf');
+		$this->doc(2501, ['u:b'], 'informe rarisimo');
+		$this->app()->exec('ANALYZE aps_search.chunk');                // 'informe' is in every chunk (common), 'rarisimo' in one
+		[$rows, $full] = $this->query()->exacta('informe -rarisimo', [], $this->scopeArray(), new Filters(), 100, relax: false);
+		$this->assertNotContains(2501, $this->files($rows), 'the excluded word keeps its file out of the strict pass');
+		$this->assertTrue($full, 'the positive word alone decides the plan: the common-word window (2 000 of the 2 500 matches) is full');
 	}
 }

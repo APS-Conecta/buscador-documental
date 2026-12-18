@@ -105,4 +105,14 @@ class GlossaryTest extends TestCase {
 	public function testFoldMatchesTheIndexFolding(): void {
 		$this->assertSame('estadistico nandu atencion 10', Glossary::fold('Estadístico ÑANDÚ Atención 10ª'));
 	}
+
+	public function testPositiveWordsDropTheSpansAMinusNegates(): void {
+		$this->assertSame(['informe'], Glossary::positiveWords('informe -diabetes'));
+		$this->assertSame(['informe'], Glossary::positiveWords('informe - diabetes'));
+		$this->assertSame(['informe'], Glossary::positiveWords('informe -"salud cardiovascular"'));
+		$this->assertSame(['informe'], Glossary::positiveWords('informe - "salud cardiovascular"'), 'a lone minus before a quoted phrase');
+		$this->assertSame(['codigo', 'cie', '10'], Glossary::positiveWords('codigo CIE-10'), 'a hyphen inside a word stays part of it');
+		$this->assertSame([], Glossary::positiveWords('-pscv'), 'a query of exclusions alone');
+		$this->assertSame(['salud', 'cardiovascular'], Glossary::positiveWords('"salud - cardiovascular"'), 'a minus inside quotes is literal text');
+	}
 }
