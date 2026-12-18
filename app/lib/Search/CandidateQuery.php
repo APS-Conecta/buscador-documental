@@ -188,10 +188,11 @@ class CandidateQuery {
 		$folded = Glossary::positiveWords($query);      // a glossary pair stands for the query's folded words, not for its lexemes
 		$rare = array_values(array_diff($words, $common));
 		$or = $rare === [] ? $words : $rare;       // all common, or no statistics yet: all of them stay
-		// The terms are already the lexemes the index stores, so they join as a raw tsquery: `to_tsquery` would fold each
-		// one again (`rellen` becomes `rell`) and read operator syntax where the parser emits none.
+		// The terms are already the lexemes the index stores, so each joins as a quoted tsquery term: `to_tsquery` would fold
+		// each one again (`rellen` becomes `rell`), and a bare term holding the parser's own syntax (the `:` of a url port) raises
+		// on the cast; quoting keeps every lexeme whole, an embedded `'` doubled.
 		$sql = '?::tsquery';
-		$params = [implode(' | ', $or)];
+		$params = [implode(' | ', array_map(static fn (string $t): string => "'" . str_replace("'", "''", $t) . "'", $or))];
 		foreach ($pairs as [$standsFor, $alternative]) {
 			// An alternative whose words the query negates stands for an excluded span: the strict pass negates it there,
 			// so the OR leaves it out instead of searching it.
