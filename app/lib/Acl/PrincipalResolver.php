@@ -10,8 +10,8 @@ use OCP\IGroupManager;
 use OCP\IUserManager;
 
 /**
- * The caller's principal set. `x:recheck` is always present: it is caller-side only (never stored), so files whose
- * access is not modelled in file_acl still reach the live recheck, which decides (ADR-0003).
+ * The caller's principal set. `x:recheck` is always in it, and the same marker is stored on files whose access is
+ * not modelled, so the prefilter never drops them and the live recheck decides (ADR-0003).
  */
 class PrincipalResolver {
 	public const RECHECK = 'x:recheck';
