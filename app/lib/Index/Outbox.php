@@ -13,6 +13,10 @@ class Outbox {
 	public const MAX_ATTEMPTS = 5;
 	public const STALE_CLAIM_MINUTES = 10;
 
+	/** SQL predicate: a row is parked only once its last attempt has ended without success — unsettled, attempts spent, and no live claim (a claim older than STALE_CLAIM_MINUTES is a dead run's). */
+	public const PARKED = 'processed_at IS NULL AND attempts >= ' . self::MAX_ATTEMPTS
+		. ' AND (claimed_at IS NULL OR claimed_at < now() - make_interval(mins => ' . self::STALE_CLAIM_MINUTES . '))';
+
 	public function __construct(private IndexDb $db) {
 	}
 

@@ -8,6 +8,7 @@ namespace OCA\BuscadorDocumental\Ops;
 
 use OCA\BuscadorDocumental\Acl\ExclusionChecker;
 use OCA\BuscadorDocumental\Db\IndexDb;
+use OCA\BuscadorDocumental\Index\Outbox;
 use OCA\BuscadorDocumental\Scope\Settings;
 use OCA\BuscadorDocumental\Search\CandidateQuery;
 use OCA\BuscadorDocumental\Search\EmbedClient;
@@ -75,8 +76,8 @@ class Doctor {
 		$mode = $this->config->getAppValue('core', 'backgroundjobs_mode', 'ajax');
 		$c[] = $this->check('background_jobs', $mode === 'cron' ? 'ok' : 'warn', $mode === 'cron' ? 'cron' : "mode is $mode: use cron, the buscador's jobs need their time budget");
 
-		$o = $this->db->rows("SELECT count(*) FILTER (WHERE attempts >= 5 AND processed_at IS NULL) AS parked,
-			count(*) FILTER (WHERE processed_at IS NULL AND attempts < 5 AND created_at < now() - interval '1 hour') AS old FROM aps_search.outbox")[0];
+		$o = $this->db->rows('SELECT count(*) FILTER (WHERE ' . Outbox::PARKED . ") AS parked,
+			count(*) FILTER (WHERE processed_at IS NULL AND attempts < " . Outbox::MAX_ATTEMPTS . " AND created_at < now() - interval '1 hour') AS old FROM aps_search.outbox")[0];
 		$c[] = $this->check('outbox', ((int)$o['parked'] + (int)$o['old']) === 0 ? 'ok' : 'warn',
 			((int)$o['parked'] + (int)$o['old']) === 0 ? 'no stuck events' : sprintf('%d parked after repeated failures, %d older than an hour', $o['parked'], $o['old']));
 

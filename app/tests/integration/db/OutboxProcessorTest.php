@@ -579,6 +579,15 @@ class OutboxProcessorTest extends DbTestCase {
 		$this->assertSame(['pending' => 0, 'parked' => 0], (new StatusReport($db))->snapshot()['outbox'], 'the pending and parked counts clear');
 	}
 
+	public function testARowTakenForItsLastAttemptIsNotCountedAsParkedWhileItRunsOrAfterItSucceeds(): void {
+		[$db, , , , $outbox] = $this->build();
+		$db->execute("INSERT INTO aps_search.outbox (file_id, kind, attempts) VALUES (13, 'file', 4)");
+		$claimed = $outbox->claim(10);       // the fifth attempt starts: attempts reaches 5 while the row is claimed and unsettled
+		$this->assertSame(['pending' => 1, 'parked' => 0], (new StatusReport($db))->snapshot()['outbox'], 'the attempt is still running');
+		$outbox->done(array_column($claimed, 'id'));       // it succeeds
+		$this->assertSame(['pending' => 0, 'parked' => 0], (new StatusReport($db))->snapshot()['outbox'], 'a row whose last attempt succeeds is never parked');
+	}
+
 	public function testDoneSettlesNoParkedRowOfAnotherKindOrAnotherFile(): void {
 		[$db, , , , $outbox] = $this->build();
 		$db->execute("INSERT INTO aps_search.outbox (file_id, kind, attempts, not_before) VALUES (13, 'acl', 5, now()), (17, 'file', 5, now()), (18, 'file', 4, now() + interval '16 minutes')");       // parked, and one waiting out its last backoff
