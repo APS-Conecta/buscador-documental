@@ -9,8 +9,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `ocr_ver` embeds a digest of the OCR policy's settings — the page-classification thresholds, the stopword list and the output-affecting OCR and confidence flags — so a change to any of them changes `ocr_ver` without a manual `POLICY` bump; the policy name stays readable, and the resource limits (the page timeout, `--jobs`) stay out (#101).
 - Keyword search (Exacta, and Mixta through its keyword leg) searches only the words the query asks for: the OR relaxation, the glossary alternatives it ORs in and the choice of search plan read the query's positive words through one reader (`Glossary::positiveWords`), and an excluded glossary key keeps its expansion under the negation (#104).
-
 - The `parser` container stays healthy while a long parse runs: the daemon refreshes the health file on every budget poll of the child it supervises (`parserd.py`, `jobbox.py`), not only between parses, so a parse of minutes keeps the container healthy and worker runs that wait on the parser can start while it parses (#99).
 - The parser daemon's one-line failure note names the file and line where the exception was raised, not the frame that caught it (`parserd.py`); the parser and the worker format that place with one shared helper in `jobbox` (#98).
 - A PDF whose page tree pypdf and pikepdf count differently keeps all of its pages: the text layer is read from pikepdf's normalized copy, and a file whose counts still differ is skipped as `corrupt`, not silently truncated (#100).
