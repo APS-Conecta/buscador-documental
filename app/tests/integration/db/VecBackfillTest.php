@@ -227,4 +227,48 @@ class VecBackfillTest extends DbTestCase {
 		$this->assertSame('pending', $this->app()->query('SELECT vec_state FROM aps_search.file_state WHERE file_id = 1')->fetchColumn());
 		$this->assertSame(0, $this->backfill()->retryFailed());
 	}
+
+	public function testRetryFailedCountsOnlyFilesTheNextTickCanQueue(): void {
+		$this->gen(1, 'active');
+		$this->indexed(7);                                        // will stop being indexed
+		$this->indexed(8);                                        // stays indexed
+		$this->backfill()->tick(100);
+		$w = $this->worker();
+		$this->giveUpVecJob($this->claim($w, 'vec-w', lane: 'vec'));
+		$this->giveUpVecJob($this->claim($w, 'vec-w', lane: 'vec'));
+		$this->app()->exec("SELECT aps_search.erase_files(ARRAY[7]::bigint[], 'excluded')");
+		$this->assertSame(1, $this->backfill()->retryFailed(), 'only the file the next tick can queue goes back');
+		$this->assertSame('failed', $this->app()->query('SELECT vec_state FROM aps_search.file_state WHERE file_id = 7')->fetchColumn(), 'a file that stopped being indexed keeps its state');
+		$this->assertSame('pending', $this->app()->query('SELECT vec_state FROM aps_search.file_state WHERE file_id = 8')->fetchColumn());
+		$this->backfill()->tick(100);
+		$this->assertSame([], $this->vecJobs(7));
+		$this->assertSame(['8:e1:1'], $this->vecJobs(8), 'the indexed file is queued again');
+	}
+
+	public function testARetryLeavesAFileSkippedOnTheTextLaneAlone(): void {
+		$this->gen(1, 'active');
+		$this->indexed(7);
+		$this->backfill()->tick(100);
+		$this->giveUpVecJob($this->claim($this->worker(), 'vec-w', lane: 'vec'));
+		$this->readAgain(7, 'e2');                                // a new version is read
+		$this->giveUpTextJob($this->claim($this->worker(), 'text-w'), 'corrupt');
+		$this->assertSame(0, $this->backfill()->retryFailed());
+		$this->assertSame('failed', $this->app()->query('SELECT vec_state FROM aps_search.file_state WHERE file_id = 7')->fetchColumn());
+		$this->assertSame(1, (int)$this->app()->query('SELECT count(*) FROM aps_search.vec_failure WHERE file_id = 7')->fetchColumn(), 'the failure record stays until the file is read again');
+		$this->backfill()->tick(100);
+		$this->assertSame([], $this->vecJobs(7));
+	}
+
+	public function testAnErasedFileThatIsIndexedAgainGetsItsVecJobBack(): void {
+		$this->gen(1, 'active');
+		$this->indexed(7);
+		$this->backfill()->tick(100);
+		$this->giveUpVecJob($this->claim($this->worker(), 'vec-w', lane: 'vec'));
+		$this->app()->exec("SELECT aps_search.erase_files(ARRAY[7]::bigint[], 'excluded')");
+		$this->assertSame(0, $this->backfill()->retryFailed());
+		$this->readAgain(7, 'e2');
+		$w = $this->worker();
+		$this->write($w, $this->claim($w));
+		$this->assertSame(['7:e2:1'], $this->vecJobs(7), 'read again, every generation tries its vectors');
+	}
 }

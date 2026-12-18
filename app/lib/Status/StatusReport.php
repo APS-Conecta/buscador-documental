@@ -9,6 +9,7 @@ namespace OCA\BuscadorDocumental\Status;
 use OCA\BuscadorDocumental\Db\IndexDb;
 use OCA\BuscadorDocumental\Index\Outbox;
 use OCA\BuscadorDocumental\Scope\Settings;
+use OCA\BuscadorDocumental\Search\VecBackfill;
 
 /** What `occ buscador:status` shows: counts, ages and reason codes. Never a name, a path or any text. */
 class StatusReport {
@@ -60,7 +61,7 @@ class StatusReport {
 		}
 		$n = $this->db->rows("SELECT
 			(SELECT count(*) FROM aps_search.job WHERE lane = 'vec') AS queued,
-			(SELECT count(*) FROM aps_search.file_state WHERE vec_state = 'failed') AS failed")[0];
+			(SELECT count(*) FROM aps_search.file_state WHERE vec_state = 'failed' AND " . VecBackfill::INDEXED . ') AS failed')[0];
 		return ['generations' => $gens, 'queued' => (int)$n['queued'], 'failed' => (int)$n['failed']];
 	}
 

@@ -16,6 +16,9 @@ use OCA\BuscadorDocumental\Scope\Settings;
  * It never builds the vector index either: that needs the owner role, and `occ buscador:profile refresh` does it.
  */
 class VecBackfill {
+	/** A vector failure counts, and is retried, only while the file is indexed: `enqueue_vec_backfill` never queues a file whose text is `skipped`, so its vectors are out of reach until it is read again. */
+	public const INDEXED = "text_state = 'indexed'";
+
 	public function __construct(private IndexDb $db, private Settings $settings) {
 	}
 
@@ -53,10 +56,12 @@ class VecBackfill {
 
 	/** @return int files put back in the queue: those the worker gave up on (see `occ buscador:profile refresh --retry-failed`) */
 	public function retryFailed(): int {
-		// Every generation's failure records go, so the next tick queues those files again; a SELECT, hence rows() and not execute().
-		return (int)$this->db->rows("WITH d AS (DELETE FROM aps_search.vec_failure RETURNING file_id),
-			u AS (UPDATE aps_search.file_state SET vec_state = 'pending', updated_at = now() WHERE vec_state = 'failed' RETURNING file_id)
-			SELECT count(*) AS n FROM (SELECT file_id FROM d UNION SELECT file_id FROM u) x")[0]['n'];
+		// An indexed file's failure records go with its state, so the next tick queues it again; a file that stopped being
+		// indexed is left alone until it is read again. A SELECT, hence rows() and not execute().
+		return (int)$this->db->rows("WITH d AS (DELETE FROM aps_search.vec_failure v WHERE EXISTS
+			(SELECT 1 FROM aps_search.file_state fs WHERE fs.file_id = v.file_id AND " . self::INDEXED . ") RETURNING file_id),
+		u AS (UPDATE aps_search.file_state SET vec_state = 'pending', updated_at = now() WHERE vec_state = 'failed' AND " . self::INDEXED . " RETURNING file_id)
+		SELECT count(*) AS n FROM (SELECT file_id FROM d UNION SELECT file_id FROM u) x")[0]['n'];
 	}
 
 	private function minCoverage(): float {

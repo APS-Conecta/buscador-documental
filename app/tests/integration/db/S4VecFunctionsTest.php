@@ -153,8 +153,7 @@ class S4VecFunctionsTest extends DbTestCase {
 		$w = $this->worker();
 		$c = $this->claimVec($w);
 		$this->writeVec($w, $c, $this->chunkIds(10), ['[1,0,0]']);
-		$this->app()->exec("UPDATE aps_search.file_state SET etag = 'e2', text_state = 'pending' WHERE file_id = 10");
-		$this->app()->exec("INSERT INTO aps_search.job (lane, file_id, idem_key) VALUES ('text', 10, '10:e2')");
+		$this->readAgain(10, 'e2');
 		$t = $this->claim($w, 'text-w');
 		$this->write($w, $t);
 		$this->assertSame(0, (int)$this->app()->query('SELECT count(*) FROM aps_search.chunk_vec_1')->fetchColumn(), 'old vectors went with the old chunks');

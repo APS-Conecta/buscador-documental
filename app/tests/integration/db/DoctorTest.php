@@ -234,6 +234,36 @@ class DoctorTest extends DbTestCase {
 		$this->assertSame(1, (int)$a->query("SELECT count(*) FROM aps_search.job WHERE lane = 'vec' AND file_id = $f AND gen = 2")->fetchColumn(), 'generation 2 tries F again');
 	}
 
+	public function testAFileThatStoppedBeingIndexedIsNotAVectorFailure(): void {
+		$this->profile();
+		$a = $this->app();
+		$a->exec("INSERT INTO aps_search.file_state (file_id, etag, text_state) VALUES (7, 'e1', 'indexed')");
+		$a->exec("INSERT INTO aps_search.chunk (file_id, page_no, ord, text) VALUES (7, 1, 0, 't')");
+		$a->exec('SELECT aps_search.enqueue_vec_backfill(1, 10)');
+		$this->giveUpVecJob($this->claim($this->worker(), 'vec-w', lane: 'vec'));
+		$a->exec("SELECT aps_search.erase_files(ARRAY[7]::bigint[], 'excluded')");
+		$this->assertSame(['skipped', 'failed'], $a->query('SELECT text_state, vec_state FROM aps_search.file_state WHERE file_id = 7')->fetch(\PDO::FETCH_NUM), 'the erase leaves the old failure in place');
+		$r = $this->checks()['vector_failures'];
+		$this->assertSame('ok', $r['status']);
+		$this->assertSame('none', $r['detail']);
+	}
+
+	public function testATextLaneSkipAfterAVectorGiveUpIsNotAVectorFailureEither(): void {
+		$this->profile();
+		$a = $this->app();
+		$a->exec("INSERT INTO aps_search.file_state (file_id, etag, text_state) VALUES (7, 'e1', 'indexed')");
+		$a->exec("INSERT INTO aps_search.chunk (file_id, page_no, ord, text) VALUES (7, 1, 0, 't')");
+		$a->exec('SELECT aps_search.enqueue_vec_backfill(1, 10)');
+		$this->giveUpVecJob($this->claim($this->worker(), 'vec-w', lane: 'vec'));
+		$this->readAgain(7, 'e2');                                // a new version is read
+		$this->giveUpTextJob($this->claim($this->worker(), 'text-w'), 'corrupt');
+		$this->assertSame(['skipped', 'failed'], $a->query('SELECT text_state, vec_state FROM aps_search.file_state WHERE file_id = 7')->fetch(\PDO::FETCH_NUM));
+		$this->assertSame(1, (int)$a->query('SELECT count(*) FROM aps_search.vec_failure WHERE file_id = 7')->fetchColumn(), 'the record of the give-up is still there');
+		$r = $this->checks()['vector_failures'];
+		$this->assertSame('ok', $r['status']);
+		$this->assertSame('none', $r['detail']);
+	}
+
 	public function testNothingSecretOrTextCanAppearInTheReport(): void {
 		$this->profile();
 		$json = json_encode($this->doctor()->run());
