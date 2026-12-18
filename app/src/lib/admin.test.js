@@ -10,6 +10,13 @@ const doctorIds = [...new Set([...readFileSync('lib/Ops/Doctor.php', 'utf8').mat
 // detail, so this pairing is what keeps the administration page Spanish.
 const doctorCodes = [...new Set([...readFileSync('lib/Ops/Doctor.php', 'utf8').matchAll(/code:[^'\n]*'([a-z_]+)'/g)].map((m) => m[1]))]
 
+// A check row exactly as Doctor::run() returns it for a paused instance, the code key set only when passed, so
+// the no-code branch under test sees the key absent.
+const pausedCheck = (code) => ({
+	id: 'paused', status: 'warn', detail: 'reading is paused: occ buscador:resume',
+	...(code !== undefined && { code }),
+})
+
 describe('admin helpers', () => {
 	it('the worst check decides the headline', () => {
 		expect(health([{ status: 'ok' }, { status: 'warn' }]).id).toBe('warn')
@@ -54,11 +61,11 @@ describe('admin helpers', () => {
 	})
 
 	it('words the detail of a not-ok check in Spanish, never the English one', () => {
-		expect(detailText({ id: 'paused', status: 'warn', detail: 'reading is paused: occ buscador:resume', code: 'reading_paused' }))
+		expect(detailText(pausedCheck('reading_paused')))
 			.toBe('La lectura está en pausa; puedes reanudarla con el botón «Reanudar lectura».')
 		// An outcome the map does not know shows no detail at all, so no English sentence reaches the page.
-		expect(detailText({ id: 'paused', status: 'warn', detail: 'reading is paused: occ buscador:resume', code: 'brand_new_outcome' })).toBeNull()
-		expect(detailText({ id: 'paused', status: 'warn', detail: 'reading is paused: occ buscador:resume' })).toBeNull()
+		expect(detailText(pausedCheck('brand_new_outcome'))).toBeNull()
+		expect(detailText(pausedCheck())).toBeNull()
 	})
 
 	it('fills every number the doctor sends into the Spanish detail', () => {
