@@ -36,6 +36,11 @@ class Searcher {
 	public const VECTOR_CEILING = 0.42;
 	/** Of the hits under the ceiling, only those within this distance of the best one reach the fusion, so a mediocre tail cannot flood it. */
 	public const VECTOR_BAND = 0.12;
+	/** The Spanish text of each fallback notice code, one source for page 1 and the cursor pages: the snapshot keeps the code, never the text. */
+	private const NOTICE_MESSAGES = [
+		'semantic_unavailable' => 'La búsqueda por significado aún no está disponible; se muestran resultados por palabras.',
+		'semantic_failed' => 'No se pudo calcular el significado de la consulta ahora; se muestran resultados por palabras.',
+	];
 	private const REFILL_ROUNDS = 5;
 
 	public function __construct(
@@ -75,7 +80,7 @@ class Searcher {
 			return $this->empty('ok', '');
 		}
 		try {
-			$notice = null;
+			$noticeCode = null;
 			if ($request->cursor !== null) {
 				$token = $this->cursor->read($request->cursor, $uid);
 				if ($token === null) {
@@ -89,20 +94,21 @@ class Searcher {
 				$start = $token['pos'];
 				$back = $token['back'];
 				$accepted = null;
+				$noticeCode = $snap['notice_code'];
 			} else {
 				// A folder id is only a filter for folders the person can read: otherwise the filter would tell them which folders
 				// sit above a file shared with them.
 				if ($request->filters->folderId !== null && $this->recheck->filter($uid, [$request->filters->folderId]) === []) {
 					return $this->empty('ok', '');
 				}
-				[$files, $chunks, $notice, $capped] = $this->db->withTimeout(self::TIMEOUT_MS, fn (): array => $this->rank($uid, $request));
+				[$files, $chunks, $noticeCode, $capped] = $this->db->withTimeout(self::TIMEOUT_MS, fn (): array => $this->rank($uid, $request));
 				[$files, $chunks, $accepted] = $this->readableOnly($uid, $files, $chunks, $request->pageSize);
 				$snap = ['file_ids' => $files, 'chunk_ids' => $chunks, 'capped' => $capped];
-				$qid = $this->snapshots->save($uid, $files, $chunks, $capped);
+				$qid = $this->snapshots->save($uid, $files, $chunks, $capped, $noticeCode);
 				$start = 0;
 				$back = null;
 			}
-			return $this->page($uid, $request, $snap, $qid, $start, $back, $notice, $accepted);
+			return $this->page($uid, $request, $snap, $qid, $start, $back, $noticeCode, $accepted);
 		} catch (ExclusionUnavailable $e) {
 			$this->logger->warning('buscador_documental: exclusion state unavailable, search refused (' . get_class($e) . ')');
 			return $this->empty('unavailable', 'La búsqueda no está disponible en este momento.');
@@ -115,12 +121,12 @@ class Searcher {
 		}
 	}
 
-	/** @return array{0: list<int>, 1: list<int>, 2: ?array{code: string, message: string}, 3: bool} files, chunks, notice, capped */
+	/** @return array{0: list<int>, 1: list<int>, 2: ?string, 3: bool} files, chunks, notice code, capped */
 	private function rank(string $uid, SearchRequest $r): array {
 		$set = IndexDb::textArray($this->principals->forUser($uid));
 		$filters = $r->filters->forUser($uid, $this->vectors->uncertainBelow());
 		$mode = $r->mode;
-		$notice = null;
+		$noticeCode = null;
 		$vector = null;
 		$profile = null;
 		// A precision operator (a quoted phrase, a negated term) asks for exact semantics the vector leg cannot honour: hybrid
@@ -130,11 +136,11 @@ class Searcher {
 			$a = $this->vectors->availability();
 			$profile = $a['semantic'] ? $this->vectors->activeProfile() : null;
 			if ($profile === null) {
-				[$mode, $notice] = ['exacta', ['code' => 'semantic_unavailable', 'message' => 'La búsqueda por significado aún no está disponible; se muestran resultados por palabras.']];
+				[$mode, $noticeCode] = ['exacta', 'semantic_unavailable'];
 			} else {
 				$vector = $this->embed->embedQuery($r->query, $profile, $this->vectors->embedTimeoutMs());
 				if ($vector === null) {
-					[$mode, $notice] = ['exacta', ['code' => 'semantic_failed', 'message' => 'No se pudo calcular el significado de la consulta ahora; se muestran resultados por palabras.']];
+					[$mode, $noticeCode] = ['exacta', 'semantic_failed'];
 				}
 			}
 		}
@@ -163,7 +169,7 @@ class Searcher {
 		if ($r->sort !== 'relevance') {
 			$ranked = $this->sorted($ranked, $r->sort);
 		}
-		return [array_map(static fn (array $x): int => (int)$x['file_id'], $ranked), array_map(static fn (array $x): int => (int)$x['chunk_id'], $ranked), $notice, $capped];
+		return [array_map(static fn (array $x): int => (int)$x['file_id'], $ranked), array_map(static fn (array $x): int => (int)$x['chunk_id'], $ranked), $noticeCode, $capped];
 	}
 
 	/**
@@ -233,12 +239,12 @@ class Searcher {
 	}
 
 	/**
-	 * @param array{file_ids: list<int>, chunk_ids: list<int>, capped: bool} $snap
-	 * @param ?array{code: string, message: string} $notice
+	 * @param array{file_ids: list<int>, chunk_ids: list<int>, capped: bool, notice_code: ?string} $snap
+	 * @param ?string $noticeCode the fallback notice code page 1 ranked or the snapshot kept: every page reports the same notice
 	 * @param ?array<int, RecheckResult> $accepted page 1's recheck results for the stored files; null on a cursor page
 	 * @return array<string, mixed>
 	 */
-	private function page(string $uid, SearchRequest $r, array $snap, string $qid, int $start, ?int $back, ?array $notice, ?array $accepted): array {
+	private function page(string $uid, SearchRequest $r, array $snap, string $qid, int $start, ?int $back, ?string $noticeCode, ?array $accepted): array {
 		$total = count($snap['file_ids']);
 		$size = $r->pageSize;
 		$pos = min($start, $total);
@@ -269,7 +275,7 @@ class Searcher {
 		return [
 			'status' => 'ok',
 			'message' => '',
-			'notice' => $notice,
+			'notice' => $noticeCode === null ? null : ['code' => $noticeCode, 'message' => self::NOTICE_MESSAGES[$noticeCode]],
 			'hits' => $hits,
 			'page' => ['from' => $hits === [] ? 0 : $start + 1, 'to' => $pos, 'total' => $total, 'capped' => $snap['capped'] || $total >= self::LISTED, 'size' => $size],
 			'cursors' => [
