@@ -7,13 +7,19 @@ const { api } = await import('../api.js')
 const { default: AdminApp } = await import('./AdminApp.vue')
 
 const overview = (over = {}) => ({
-	checks: [{ id: 'schema', status: 'ok', detail: 'version 5' }, { id: 'worker_alive', status: 'warn', detail: 'no worker seen' }],
+	checks: [
+		{ id: 'schema', status: 'ok', detail: 'version 12' },
+		{ id: 'worker_alive', status: 'ok', detail: 'no worker has connected yet (nothing to do)' },
+		{ id: 'outbox', status: 'warn', detail: '2 parked after repeated failures, 0 older than an hour', code: 'outbox_stuck', values: { parked: 2, old: 0 } },
+	],
 	rules: [{ id: 1, kind: 'folder', file_id: 7, path: '/Equipo/Circulares' }, { id: 2, kind: 'folder', file_id: 9, path: null }],
 	skipped: { encrypted: 2, corrupt: 1 },
 	...over,
 	status: { mode: 'opt_in', paused: false, notice_ack_at: '2026-10-18T10:00:00Z', states: { indexed: 38 }, eta: { text: { state: 'ok', eta_seconds: 7200, remaining: 62 } }, vectors: { generations: [{ gen: 1, profile: 'bge-m3', state: 'active', coverage: 0.5 }] }, ...over.status },
 })
 const skipped = { counts: {}, items: [{ file_id: 5, reason: 'encrypted', name: 'Convenio.pdf' }, { file_id: 6, reason: 'corrupt', name: null }] }
+// A check row exactly as Doctor::run() returns it for a paused instance, with the outcome code to vary.
+const pausedCheck = (code) => ({ id: 'paused', status: 'warn', detail: 'reading is paused: occ buscador:resume', code, values: [] })
 
 async function open(over) {
 	api.overview.mockResolvedValue(overview(over))
@@ -43,6 +49,27 @@ describe('AdminApp', () => {
 		const w = await open()
 		expect(w.text()).toContain('Servicio de lectura')
 		expect(w.text()).not.toContain('worker_alive')
+		w.unmount()
+	})
+
+	it('words the detail of a not-ok check in Spanish with its numbers, never the English sentence', async () => {
+		const w = await open()
+		expect(w.text()).toContain('Hay 2 cambios detenidos tras varios fallos y 0 con más de una hora.')
+		expect(w.text()).not.toContain('parked after repeated failures')
+		w.unmount()
+	})
+
+	it('words a paused reading in Spanish and points at its own button, not an occ command', async () => {
+		const w = await open({ checks: [pausedCheck('reading_paused')] })
+		expect(w.text()).toContain('La lectura está en pausa; puedes reanudarla con el botón «Reanudar lectura».')
+		expect(w.text()).not.toContain('reading is paused')
+		w.unmount()
+	})
+
+	it('shows no detail at all for an outcome code it has no phrase for', async () => {
+		const w = await open({ checks: [pausedCheck('brand_new_outcome')] })
+		expect(w.text()).toContain('Lectura de documentos')
+		expect(w.text()).not.toContain('reading is paused')
 		w.unmount()
 	})
 

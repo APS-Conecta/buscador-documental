@@ -55,7 +55,7 @@
 					<li v-for="c in data.checks" :key="c.id">
 						<span class="bd-status" :class="`bd-status--${c.status}`">{{ STATUS[c.status] ?? c.status }}</span>
 						{{ CHECKS[c.id] ?? c.id }}
-						<span v-if="c.status !== 'ok'" class="bd-muted"> · {{ c.detail }}</span>
+						<span v-if="c.status !== 'ok' && detailText(c)" class="bd-muted"> · {{ detailText(c) }}</span>
 					</li>
 				</ul>
 			</NcSettingsSection>
@@ -165,7 +165,7 @@ import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
 import { api } from '../api.js'
-import { CHECKS, REASONS, STATUS, etaText, health, progress } from '../lib/admin.js'
+import { CHECKS, REASONS, STATUS, detailText, etaText, health, progress } from '../lib/admin.js'
 import { formatNumber as number } from '../lib/format.js'
 
 const GEN_STATE = { building: 'en preparación', ready: 'lista', active: 'en uso', retired: 'retirada' }
