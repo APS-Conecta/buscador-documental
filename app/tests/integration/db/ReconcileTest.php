@@ -42,8 +42,24 @@ class ReconcileTest extends DbTestCase {
 
 	private function state(int $id, string $etag, string $text = 'indexed', ?string $reason = null, ?int $storage = 1): void {
 		$a = $this->app();
+		$chain = $this->chain($id);
 		$a->prepare('INSERT INTO aps_search.file_state (file_id, etag, text_state, skip_reason) VALUES (?, ?, ?, ?)')->execute([$id, $etag, $text, $reason]);
-		$a->prepare("INSERT INTO aps_search.file_meta (file_id, name, storage_id) VALUES (?, 'f', ?)")->execute([$id, $storage]);
+		$a->prepare("INSERT INTO aps_search.file_meta (file_id, name, storage_id, ancestors) VALUES (?, 'f', ?, ?::bigint[])")
+			->execute([$id, $storage, $chain === null ? null : IndexDb::textArray(array_map('strval', $chain))]);
+	}
+
+	/** The folder chain the fixture tree gives each stated file, the chain FileIndexer stores from FileFactsSource's walk;
+	 * ids off the tree (deleted behind its back) keep none: no forward pass ever reads them. */
+	private function chain(int $id): ?array {
+		return match ($id) {
+			13, 17 => [12, 11, 10],
+			15 => [14, 10],
+			18 => [11, 10],
+			21 => [20],
+			164 => range(163, 100),          // deep below 11: the walk stops at its 64-id depth cap
+			22 => [],                        // directly at a storage root: nothing sits above it
+			default => null,
+		};
 	}
 
 	private function reconciler(array $folderRules = [11], bool $groupfolders = false, int $window = 4, ?\OCP\IUserManager $users = null): array {
@@ -118,6 +134,66 @@ class ReconcileTest extends DbTestCase {
 		$this->state(18, 'e18', storage: 77);                 // file_meta says another storage: ownership moved
 		$this->finish($r);
 		$this->assertSame([18], $this->queued($db));
+	}
+
+	/** The four files under the rules of folders 11 and 14, indexed with the tree's chains; then folder 12 moves under 14 and its event is lost. */
+	private function indexedThenFolder12Moves(): array {
+		[$r, $db] = $this->reconciler([11, 14]);
+		foreach ([13, 15, 17, 18] as $id) {
+			$this->state($id, "e$id");
+		}
+		self::connect('postgres', 'dev', self::$dbName)->exec('UPDATE oc_filecache SET parent = 14 WHERE fileid = 12');
+		return [$r, $db];
+	}
+
+	public function testAFileBelowAFolderThatMovedWithinOneStorageIsRequeued(): void {
+		[$r, $db] = $this->indexedThenFolder12Moves();
+		$this->finish($r);
+		$this->assertSame([13, 17], $this->queued($db), 'the files below the moved folder carry the old chain');
+	}
+
+	public function testAFileWithNoStoredChainIsRequeued(): void {
+		[$r, $db] = $this->reconciler();
+		foreach ([13, 17, 18] as $id) {
+			$this->state($id, "e$id");
+		}
+		$db->execute('UPDATE aps_search.file_meta SET ancestors = NULL WHERE file_id = 13');
+		$this->finish($r);
+		$this->assertSame([13], $this->queued($db));
+	}
+
+	public function testAFileDirectlyAtAStorageRootKeepsItsEmptyChain(): void {
+		[$r, $db] = $this->reconciler([22]);
+		self::connect('postgres', 'dev', self::$dbName)->exec(
+			"INSERT INTO oc_filecache (fileid, storage, path, parent, etag, mimetype) VALUES (22, 1, 'files/root.pdf', -1, 'e22', 2)");
+		$this->state(22, 'e22');
+		$this->finish($r);
+		$this->assertSame([], $this->queued($db));
+	}
+
+	public function testAChainCutOffAtTheDepthCapCountsAsCurrent(): void {
+		[$r, $db] = $this->reconciler();
+		$admin = self::connect('postgres', 'dev', self::$dbName);
+		$admin->exec("INSERT INTO oc_filecache (fileid, storage, path, parent, etag, mimetype)
+			SELECT g, 1, 'files/deep' || g, CASE WHEN g = 100 THEN 11 ELSE g - 1 END, 'x', 1 FROM generate_series(100, 163) g");
+		$admin->exec("INSERT INTO oc_filecache (fileid, storage, path, parent, etag, mimetype) VALUES (164, 1, 'files/deep.pdf', 163, 'e164', 2)");
+		foreach ([13, 17, 18, 164] as $id) {
+			$this->state($id, "e$id");
+		}
+		$this->finish($r);
+		$this->assertSame([], $this->queued($db), 'a chain cut off at the depth cap is current, so deep trees are not re-queued');
+	}
+
+	public function testFilesRequeuedForAStaleChainCountTowardsTheCap(): void {
+		[$r, $db] = $this->indexedThenFolder12Moves();
+		$db->execute("INSERT INTO aps_search.settings (key, value) VALUES ('reconcile_cap', '1')");
+		$suspended = null;
+		for ($i = 0; $i < 30 && $suspended === null; $i++) {
+			$step = $r->runOnce(30, '2026-10-17');
+			$suspended = ($step['suspended'] ?? false) ? $step : null;
+		}
+		$this->assertNotNull($suspended, 'two stale-chain additions hit the cap of 1');
+		$this->assertLessThanOrEqual(1 + 4, count($this->queued($db)), 'a window may overshoot by at most its own rows');
 	}
 
 	public function testExcludedFilesAreNotRequeuedEveryNightButAMissedUntagIs(): void {
