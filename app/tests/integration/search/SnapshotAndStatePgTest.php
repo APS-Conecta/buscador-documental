@@ -33,11 +33,19 @@ class SnapshotAndStatePgTest extends DbTestCase {
 		$this->assertFalse($s->load($s->save('alice', [1], [2], false), 'alice')['capped']);
 	}
 
+	public function testASnapshotKeepsTheFallbackNoticeCodePageOneProduced(): void {
+		$s = new SnapshotStore($this->db());
+		$this->assertSame('semantic_failed', $s->load($s->save('alice', [1], [2], false, 'semantic_failed'), 'alice')['notice_code']);
+		$this->assertNull($s->load($s->save('alice', [1], [2], false, null), 'alice')['notice_code'], 'a search that did not fall back stores no code');
+	}
+
 	public function testTheSnapshotHoldsOnlyIdsAndAHashedUser(): void {
-		(new SnapshotStore($this->db()))->save('alice', [1], [2], false);
+		(new SnapshotStore($this->db()))->save('alice', [1], [2], false, 'semantic_failed');
 		$row = $this->app()->query('SELECT * FROM aps_search.search_snapshot')->fetch(\PDO::FETCH_ASSOC);
 		$this->assertStringNotContainsString('alice', json_encode($row));
-		$this->assertSame(['qid', 'uid_hash', 'created_at', 'file_ids', 'chunk_ids', 'ver', 'capped'], array_keys($row));
+		$this->assertStringNotContainsString('palabras', json_encode($row), 'the Spanish notice text is derived from the code, never stored');
+		$this->assertSame(['qid', 'uid_hash', 'created_at', 'file_ids', 'chunk_ids', 'ver', 'capped', 'notice_code'], array_keys($row));
+		$this->assertSame('semantic_failed', $row['notice_code']);
 	}
 
 	public function testAnExpiredSnapshotIsGoneAndOldOnesArePruned(): void {

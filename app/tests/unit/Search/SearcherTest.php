@@ -28,7 +28,7 @@ use Psr\Log\LoggerInterface;
 
 class SearcherTest extends TestCase {
 	private const SECRET = 'instance-secret-0123456789';
-	/** @var array<string, array{file_ids: list<int>, chunk_ids: list<int>, capped: bool}> */
+	/** @var array<string, array{file_ids: list<int>, chunk_ids: list<int>, capped: bool, notice_code: ?string, uid: string}> */
 	private array $snapshots = [];
 	/** @var array<int, array{name: string, mtime: int}> */
 	private array $meta = [];
@@ -130,9 +130,9 @@ class SearcherTest extends TestCase {
 		});
 
 		$store = $this->createMock(SnapshotStore::class);
-		$store->method('save')->willReturnCallback(function (string $uid, array $files, array $chunks, bool $capped): string {
+		$store->method('save')->willReturnCallback(function (string $uid, array $files, array $chunks, bool $capped, ?string $noticeCode = null): string {
 			$qid = sprintf('00000000-0000-4000-8000-%012d', count($this->snapshots) + 1);
-			$this->snapshots[$qid] = ['file_ids' => $files, 'chunk_ids' => $chunks, 'capped' => $capped, 'uid' => $uid];
+			$this->snapshots[$qid] = ['file_ids' => $files, 'chunk_ids' => $chunks, 'capped' => $capped, 'notice_code' => $noticeCode, 'uid' => $uid];
 			return $qid;
 		});
 		$store->method('load')->willReturnCallback(fn (string $qid, string $uid) => (($this->snapshots[$qid]['uid'] ?? null) === $uid) ? $this->snapshots[$qid] : null);
@@ -325,6 +325,36 @@ class SearcherTest extends TestCase {
 			foreach (['page 1' => $p1, 'next' => $next, 'last' => $last, 'prev' => $prev, 'first' => $first] as $name => $page) {
 				$this->assertSame(['ok', 60, $full], [$page['status'], $page['page']['total'], $page['page']['capped']], "$name, window full: " . json_encode($full));
 			}
+		}
+	}
+
+	public function testCursorPagesKeepTheFallbackNoticeOfPageOne(): void {
+		$this->corpus(60);
+		foreach ([['significado', 'semantic_failed'], ['mixta', 'semantic_failed'], ['significado', 'semantic_unavailable'], ['mixta', 'semantic_unavailable']] as [$mode, $code]) {
+			$this->queryVector = $code === 'semantic_failed' ? null : [1.0, 0.0, 0.0];
+			$this->semantic = $code !== 'semantic_unavailable';
+			$s = $this->searcher();
+			$p1 = $s->search('b', $this->req(['mode' => $mode]));
+			$next = $s->search('b', $this->req(['mode' => $mode, 'cursor' => $p1['cursors']['next']]));
+			$last = $s->search('b', $this->req(['mode' => $mode, 'cursor' => $p1['cursors']['last']]));
+			$prev = $s->search('b', $this->req(['mode' => $mode, 'cursor' => $last['cursors']['prev']]));
+			$first = $s->search('b', $this->req(['mode' => $mode, 'cursor' => $last['cursors']['first']]));
+			foreach (['page 1' => $p1, 'next' => $next, 'last' => $last, 'prev' => $prev, 'first' => $first] as $name => $page) {
+				$this->assertSame($code, $page['notice']['code'], "$name, $mode that fell back to keyword search");
+				$this->assertSame($p1['notice']['message'], $page['notice']['message'], "$name: the same Spanish message as page 1");
+			}
+		}
+	}
+
+	public function testASearchThatDidNotFallBackShowsNoNoticeOnAnyPage(): void {
+		$this->corpus(60);
+		$this->vectorRows = array_map(static fn (int $i): array => ['file_id' => $i, 'chunk_id' => $i * 10, 'd' => 0.1], range(1, 60));
+		foreach (['exacta', 'significado', 'mixta'] as $mode) {
+			$s = $this->searcher();
+			$p1 = $s->search('b', $this->req(['mode' => $mode]));
+			$p2 = $s->search('b', $this->req(['mode' => $mode, 'cursor' => $p1['cursors']['next']]));
+			$this->assertNull($p1['notice'], "$mode without a fallback shows no notice");
+			$this->assertNull($p2['notice'], "$mode: the next page shows no notice either");
 		}
 	}
 
