@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A search that fell back to keyword results shows the fallback notice on every cursor page, not only page 1 (#103).
 - The search page's empty state carries the cap hint when a capped search returns no readable hits, instead of advising fewer words (#102).
 - `ocr_ver` embeds a digest of the OCR policy's settings — the page-classification thresholds, the stopword list and the output-affecting OCR and confidence flags — so a change to any of them changes `ocr_ver` without a manual `POLICY` bump; the policy name stays readable, and the resource limits (the page timeout, `--jobs`) stay out (#101).
 - Keyword search (Exacta, and Mixta through its keyword leg) searches only the words the query asks for: the OR relaxation, the glossary alternatives it ORs in and the choice of search plan read the query's positive words through one reader (`Glossary::positiveWords`), and an excluded glossary key keeps its expansion under the negation (#104).
