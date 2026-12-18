@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A relaxed Exacta search reads the word statistics once: when the OR relaxation runs (a `relax: true` search, or a thin strict pass), it reuses the answer the strict pass already read from `pg_stats` instead of asking the same question again, saving three round trips to the primary (#106).
 - A search that fell back to keyword results shows the fallback notice on every cursor page, not only page 1 (#103).
 - The search page's empty state carries the cap hint when a capped search returns no readable hits, instead of advising fewer words (#102).
 - `ocr_ver` embeds a digest of the OCR policy's settings — the page-classification thresholds, the stopword list and the output-affecting OCR and confidence flags — so a change to any of them changes `ocr_ver` without a manual `POLICY` bump; the policy name stays readable, and the resource limits (the page timeout, `--jobs`) stay out (#101).

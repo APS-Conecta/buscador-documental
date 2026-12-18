@@ -42,19 +42,21 @@ class CandidateQuery {
 		$strict = [];
 		$strictFull = false;
 		$words = $this->words($query);
+		// The word statistics are read once here; the OR relaxation below reuses this answer instead of querying pg_stats again.
 		$common = $words === [] ? [] : $this->commonTerms($words);
+		$wordsLead = array_diff($words, $common) !== [];
 		if ($relax !== true) {
 			// A required word that is not common narrows the matches a lot: let the word index lead (see fts()).
-			[$strict, $strictFull] = $this->fts($this->strictTsquery($query, $pairs), $principalSet, $filters, $limit, array_diff($words, $common) !== []);
+			[$strict, $strictFull] = $this->fts($this->strictTsquery($query, $pairs), $principalSet, $filters, $limit, $wordsLead);
 		}
 		if ($relax === false || ($relax === null && count($strict) >= self::THIN)) {
 			return [$strict, $strictFull];
 		}
-		$or = $this->relaxedTsquery($query, $pairs);
+		$or = $this->relaxedTsquery($words, $common, $pairs);
 		if ($or === null) {
 			return [$strict, $strictFull];
 		}
-		[$relaxed, $relaxedFull] = $this->fts($or, $principalSet, $filters, $limit, array_diff($words, $common) !== []);
+		[$relaxed, $relaxedFull] = $this->fts($or, $principalSet, $filters, $limit, $wordsLead);
 		if ($strict === []) {
 			return [$relaxed, $relaxedFull];
 		}
@@ -178,20 +180,19 @@ class CandidateQuery {
 		return [$sql, $params];
 	}
 
-	/** @param list<array{0: string, 1: string}> $pairs @return array{0: string, 1: list<string>}|null null when fewer than two positive words leave nothing to relax */
-	private function relaxedTsquery(string $query, array $pairs): ?array {
-		$terms = $this->words($query);                // the positive words only: an excluded word never joins the OR
-		if (count($terms) < 2) {
+	/** @param list<string> $words the query's positive folded words (an excluded word never joins the OR) @param list<string> $common the ones exacta() already found common @param list<array{0: string, 1: string}> $pairs @return array{0: string, 1: list<string>}|null null when fewer than two positive words leave nothing to relax */
+	private function relaxedTsquery(array $words, array $common, array $pairs): ?array {
+		if (count($words) < 2) {
 			return null;
 		}
-		$rare = array_values(array_diff($terms, $this->commonTerms($terms)));
-		$or = $rare === [] ? $terms : $rare;       // all common, or no statistics yet: all of them stay
+		$rare = array_values(array_diff($words, $common));
+		$or = $rare === [] ? $words : $rare;       // all common, or no statistics yet: all of them stay
 		$sql = 'to_tsquery(' . self::CFG . ', ?)';
 		$params = [implode(' | ', $or)];
 		foreach ($pairs as [$standsFor, $alternative]) {
 			// An alternative whose words the query negates stands for an excluded span: the strict pass negates it there,
 			// so the OR leaves it out instead of searching it.
-			if (array_diff(explode(' ', $standsFor), $terms) !== []) {
+			if (array_diff(explode(' ', $standsFor), $words) !== []) {
 				continue;
 			}
 			$sql .= ' || websearch_to_tsquery(' . self::CFG . ', ?)';
