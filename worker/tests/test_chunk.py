@@ -312,7 +312,12 @@ def test_a_suffix_glued_to_the_numeral_is_not_a_section_line(line):
 @pytest.mark.parametrize("line", ["Párrafo segundo del artículo 5 dice que los datos se tratan.",
                                   "Capítulo anterior al presente es aplicable en todo caso.",
                                   "Capítulo 3 del presente reglamento establece que los datos personales deben tratarse con cuidado.",
-                                  "Título primero de este reglamento establece que los datos se tratan."])
+                                  "Título primero de este reglamento establece que los datos se tratan.",
+                                  "artículos transitorios de la presente ley y su reglamento.",
+                                  "disposiciones transitorias de esta ley.",
+                                  "artículo primero transitorio de esta ley.",
+                                  "Artículo 1º transitorio de la Ley N° 20.000 dispone plazos especiales.",
+                                  "Artículo transitorio"])
 def test_wrapped_body_lines_are_not_headings(line):
     out = chunk.split([f"Artículo 1.- Texto inicial.\n{line}"])
     assert len(out) == 1 and line.split()[0] in out[0]["text"] and "›" not in (out[0]["heading"] or "").replace("Artículo 1", "")
@@ -334,3 +339,32 @@ def test_the_chunk_cap_is_enforced_while_chunking_not_after_the_whole_unit(monke
     with pytest.raises(chunk.TooManyChunks):
         chunk.split([text])
     assert len(calls) <= 7, "stopped right after crossing the cap"
+
+
+# ---------- transitory articles (#117) ----------
+@pytest.mark.parametrize("label, heading", [
+    ("Artículo primero transitorio.-", "Artículo primero transitorio"),
+    ("Artículo 1º transitorio.-", "Artículo 1º transitorio"),
+    ("ARTÍCULO PRIMERO TRANSITORIO.-", "ARTÍCULO PRIMERO TRANSITORIO"),
+])
+def test_transitory_article_labels_open_their_own_chunk(label, heading):
+    out = chunk.split(["Artículo 5.- Texto del cinco.\n" + label + " Esta ley rige."])
+    assert [c["heading"] for c in out] == ["Artículo 5", heading]
+    assert "transitorio" not in out[0]["text"].lower()
+
+
+def test_a_bare_transitory_article_is_an_article_not_a_section():
+    page = "\n".join(["Artículo 5.- Texto del cinco.",
+                      "Artículo transitorio.- Esta ley rige desde su publicación.",
+                      "Artículo 6.- Otro."])
+    out = chunk.split([page])
+    assert [c["heading"] for c in out] == ["Artículo 5", "Artículo transitorio", "Artículo 6"]
+    assert "Esta ley rige" not in out[2]["text"]
+
+
+@pytest.mark.parametrize("line", ["DISPOSICIONES TRANSITORIAS", "Disposiciones transitorias", "Artículos transitorios",
+                                  "ARTÍCULOS TRANSITORIOS", "Disposiciones transitorias.",
+                                  "Disposiciones Transitorias   Ley 21371"])   # the real Ley 20584 line: a footer follows
+def test_transitory_section_titles_stay_section_headings(line):
+    out = chunk.split([f"{line}\nArtículo 6.- Otro."])
+    assert out[0]["heading"] == f"{line} › Artículo 6"
