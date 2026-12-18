@@ -406,6 +406,14 @@ class HybridPgTest extends DbTestCase {
 		$this->assertSame([1], $files, 'the operators are separators to the parser, and the number stays whole');
 	}
 
+	public function testTheOrRelaxationSearchesAQueryHoldingAUrlWithAPort(): void {
+		$this->doc(1, ['u:b'], 'ley de tránsito');
+		$q = $this->query();
+		$files = $this->files($q->exacta('ley https://x.com:8080/p', [], $this->scopeArray(), new Filters(), 10, relax: true)[0]);
+		sort($files);
+		$this->assertSame([1], $files, 'a lexeme holding the parser\'s own syntax (the : of a port) joins the OR as a quoted term, so the cast raises no syntax error and the word ley still finds its document');
+	}
+
 	public function testTheOrRelaxationSearchesEachLexemeInTheFormTheIndexStores(): void {
 		$this->doc(1, ['u:b'], 'moreno del paciente');   // 'moreno' stems to 'moren'; folding 'moren' again gives 'mor'
 		$q = $this->query();
