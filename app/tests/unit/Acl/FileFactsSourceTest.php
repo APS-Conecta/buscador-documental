@@ -16,10 +16,14 @@ class FileFactsSourceTest extends TestCase {
 	/**
 	 * @param list<array<string, mixed>> $shares
 	 * @param list<array<string, mixed>> $grants the groupfolder's grant rows with permissions > 0
+	 * @param string $failOn SQL substring whose query throws: groupfolders is gone or its schema moved
 	 */
-	private function source(string $path, array $shares, int|false $gfAcl = false, string $storageId = 'home::alice', array $grants = [['group_id' => 'med']]): FileFactsSource {
+	private function source(string $path, array $shares, int|false $gfAcl = false, string $storageId = 'home::alice', array $grants = [['group_id' => 'med']], string $failOn = ''): FileFactsSource {
 		$db = $this->createMock(IDBConnection::class);
-		$db->method('executeQuery')->willReturnCallback(function (string $sql) use ($path, $shares, $gfAcl, $storageId, $grants): IResult {
+		$db->method('executeQuery')->willReturnCallback(function (string $sql) use ($path, $shares, $gfAcl, $storageId, $grants, $failOn): IResult {
+			if ($failOn !== '' && str_contains($sql, $failOn)) {
+				throw new \RuntimeException('relation does not exist');
+			}
 			$r = $this->createMock(IResult::class);
 			if (str_contains($sql, 'FROM *PREFIX*filecache f')) {
 				$r->method('fetch')->willReturn(['fileid' => 5, 'name' => 'a.pdf', 'path' => $path, 'etag' => 'e', 'mtime' => 1, 'parent' => 0, 'mimetype' => 'application/pdf', 'storage' => 42, 'storage_id' => $storageId]);
@@ -119,6 +123,21 @@ class FileFactsSourceTest extends TestCase {
 
 	public function testAGroupfolderWithAdvancedAclOnItsOwnStorageIsUnmodelled(): void {
 		$f = $this->source('files/a.pdf', [], 1, 'local::/var/www/html/data/__groupfolders/12/')->load(5);
+		$this->assertTrue($f->unmodelledAccess);
+	}
+
+	/** groupfolders removed with its tables while filecache rows remain: the file loads with unmodelled access, so the live recheck decides (ADR-0003). */
+	public function testAGroupfolderFileWhoseGrantsCannotBeReadIsUnmodelled(): void {
+		$f = $this->source('files/a.pdf', [], 0, 'local::/var/www/html/data/__groupfolders/7/', [['group_id' => 'med']], 'group_folders')->load(5);
+		$this->assertSame([], $f->groupfolderGroupIds);
+		$this->assertTrue($f->unmodelledAccess);
+		$this->assertSame(['x:recheck'], PrincipalWriter::principalsFor($f));
+	}
+
+	/** The grants read succeeds and the advanced-ACL read fails: the grants stay and the file is unmodelled. */
+	public function testAGroupfolderFileWhoseAclCannotBeReadKeepsItsGroups(): void {
+		$f = $this->source('files/a.pdf', [], 0, 'local::/var/www/html/data/__groupfolders/7/', [['group_id' => 'med']], 'FROM *PREFIX*group_folders ')->load(5);
+		$this->assertSame(['med'], $f->groupfolderGroupIds);
 		$this->assertTrue($f->unmodelledAccess);
 	}
 

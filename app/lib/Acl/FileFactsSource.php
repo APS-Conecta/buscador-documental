@@ -68,19 +68,19 @@ class FileFactsSource {
 			$folderId = (int)$m[1];
 		}
 		if ($folderId !== null) {
-			$rows = $this->db->executeQuery(
-				'SELECT group_id FROM *PREFIX*group_folders_groups WHERE folder_id = ? AND permissions > 0',
-				[$folderId],
-			)->fetchAll();
-			foreach ($rows as $r) {
-				$gid = (string)$r['group_id'];
-				if ($gid === '') {
-					$unmodelled = true; // a Team grant (groupfolders keeps the Team in circle_id): the live recheck decides
-				} else {
-					$gfGroups[] = $gid;
-				}
-			}
 			try {
+				$rows = $this->db->executeQuery(
+					'SELECT group_id FROM *PREFIX*group_folders_groups WHERE folder_id = ? AND permissions > 0',
+					[$folderId],
+				)->fetchAll();
+				foreach ($rows as $r) {
+					$gid = (string)$r['group_id'];
+					if ($gid === '') {
+						$unmodelled = true; // a Team grant (groupfolders keeps the Team in circle_id): the live recheck decides
+					} else {
+						$gfGroups[] = $gid;
+					}
+				}
 				$acl = $this->db->executeQuery('SELECT acl FROM *PREFIX*group_folders WHERE folder_id = ?', [$folderId])->fetchOne();
 				$unmodelled = $unmodelled || (int)$acl > 0; // advanced ACL rules can deny or grant per path
 			} catch (\Throwable) {
