@@ -57,7 +57,7 @@ final class Glossary {
 		return new self($data['entries']);
 	}
 
-	/** Lower case, accents removed, anything that is not a letter or digit becomes a single space: the index's own folding. */
+	/** Lower case, accents removed, anything that is not a letter or digit becomes a single space: the folding of glossary keys and expansions, which splits dotted numbers the search configuration keeps whole. */
 	public static function fold(string $text): string {
 		$text = strtr(mb_strtolower($text, 'UTF-8'), self::FOLD);
 		$text = preg_replace('/[^a-z0-9]+/', ' ', $text) ?? '';
@@ -65,21 +65,24 @@ final class Glossary {
 	}
 
 	/**
-	 * The folded words the query asks for, the one reader of the `websearch_to_tsquery` syntax the search legs share: a `-` that
-	 * starts a word or a quoted phrase, or a lone `-` before one, negates that span, so its words are left out; a hyphen inside a
-	 * word (`CIE-10`) stays part of it, and a `-` inside quotes is literal text.
-	 *
-	 * @return list<string>
+	 * The query with the negated spans taken out and the quoted phrases kept: a `-` that starts a word or a quoted
+	 * phrase, or a lone `-` before one, negates that span, so its words are left out; a hyphen inside a word (`CIE-10`)
+	 * stays part of it, and a `-` inside quotes is literal text. Feeding this text to the search configuration gives the
+	 * lexemes the index stores for the positive terms, with dotted numbers kept whole.
 	 */
-	public static function positiveWords(string $query): array {
+	public static function positiveText(string $query): string {
 		$spans = [];
 		$masked = preg_replace_callback('/"[^"]*"?/', static function (array $m) use (&$spans): string {
 			$spans[] = $m[0];
 			return "\x01" . (count($spans) - 1) . "\x01";
 		}, $query) ?? '';
 		$masked = preg_replace('/(?<!\S)-(?:[^\s"]+|\s+[^\s"]+)/', ' ', $masked) ?? '';
-		$kept = preg_replace_callback('/\x01(\d+)\x01/', static fn (array $m): string => $spans[(int)$m[1]] ?? '', $masked) ?? '';
-		return array_values(array_filter(explode(' ', self::fold($kept)), static fn (string $t): bool => $t !== ''));
+		return trim(preg_replace_callback('/\x01(\d+)\x01/', static fn (array $m): string => $spans[(int)$m[1]] ?? '', $masked) ?? '');
+	}
+
+	/** @return list<string> the folded positive words of the query (the spans a `-` negates are left out) */
+	public static function positiveWords(string $query): array {
+		return array_values(array_filter(explode(' ', self::fold(self::positiveText($query))), static fn (string $t): bool => $t !== ''));
 	}
 
 	/** @return list<string> at most MAX_ALTERNATIVES folded phrases, in query order */

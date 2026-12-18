@@ -178,20 +178,23 @@ class CandidateQuery {
 		return [$sql, $params];
 	}
 
-	/** @param list<array{0: string, 1: string}> $pairs @return array{0: string, 1: list<string>}|null null when fewer than two positive words leave nothing to relax */
+	/** @param list<array{0: string, 1: string}> $pairs @return array{0: string, 1: list<string>}|null null when fewer than two positive terms leave nothing to relax */
 	private function relaxedTsquery(string $query, array $pairs): ?array {
-		$terms = $this->words($query);                // the positive words only: an excluded word never joins the OR
+		$terms = $this->words($query);                // the positive lexemes only: an excluded word never joins the OR
 		if (count($terms) < 2) {
 			return null;
 		}
+		$folded = Glossary::positiveWords($query);      // a glossary pair stands for the query's folded words, not for its lexemes
 		$rare = array_values(array_diff($terms, $this->commonTerms($terms)));
 		$or = $rare === [] ? $terms : $rare;       // all common, or no statistics yet: all of them stay
-		$sql = 'to_tsquery(' . self::CFG . ', ?)';
+		// The terms are already the lexemes the index stores, so they join as a raw tsquery: `to_tsquery` would fold each
+		// one again (`rellen` becomes `rell`) and read operator syntax where the parser emits none.
+		$sql = '?::tsquery';
 		$params = [implode(' | ', $or)];
 		foreach ($pairs as [$standsFor, $alternative]) {
 			// An alternative whose words the query negates stands for an excluded span: the strict pass negates it there,
 			// so the OR leaves it out instead of searching it.
-			if (array_diff(explode(' ', $standsFor), $terms) !== []) {
+			if (array_diff(explode(' ', $standsFor), $folded) !== []) {
 				continue;
 			}
 			$sql .= ' || websearch_to_tsquery(' . self::CFG . ', ?)';
@@ -200,15 +203,20 @@ class CandidateQuery {
 		return [$sql, $params];
 	}
 
-	/** @return list<string> the distinct positive folded words of the query (the spans a `-` negates are left out), at most MAX_RELAX_TERMS */
+	/** @return list<string> the distinct positive lexemes the search configuration produces for the query (the spans a `-` negates are left out), in query order, at most MAX_RELAX_TERMS */
 	private function words(string $query): array {
-		$terms = array_values(array_unique(Glossary::positiveWords($query)));
-		return array_slice($terms, 0, self::MAX_RELAX_TERMS);
+		$text = Glossary::positiveText($query);
+		if ($text === '') {
+			return [];
+		}
+		$rows = $this->db->rows('SELECT u.lexeme FROM unnest(to_tsvector(' . self::CFG . ', ?)) AS u ORDER BY u.positions[1]', [$text]);
+		return array_slice(array_column($rows, 'lexeme'), 0, self::MAX_RELAX_TERMS);
 	}
 
 	/**
-	 * Which of these words are very common (in at least COMMON_SHARE of the chunks), by the planner's own statistics on the search
-	 * column. Without statistics (a fresh database) none is: everything then behaves as before.
+	 * Which of these lexemes are very common (in at least COMMON_SHARE of the chunks), by the planner's own statistics on the
+	 * search column, which hold the same lexemes the configuration stores. Without statistics (a fresh database) none is:
+	 * everything then behaves as before.
 	 *
 	 * @param list<string> $terms
 	 * @return list<string>
@@ -218,7 +226,7 @@ class CandidateQuery {
 			'SELECT t.term FROM unnest(?::text[]) AS t(term) WHERE EXISTS (
 				SELECT 1 FROM pg_stats s, unnest(s.most_common_elems::text::text[], s.most_common_elem_freqs) AS u(e, fr)
 				WHERE s.schemaname = \'aps_search\' AND s.tablename = \'chunk\' AND s.attname = \'tsv\' AND u.fr >= ?
-				  AND u.e IN (SELECT unnest(tsvector_to_array(to_tsvector(' . self::CFG . ', t.term)))))',
+				  AND u.e = t.term)',
 			[IndexDb::textArray($terms), self::COMMON_SHARE],
 		);
 		return array_column($common, 'term');

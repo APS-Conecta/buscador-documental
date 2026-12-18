@@ -406,6 +406,23 @@ class HybridPgTest extends DbTestCase {
 		$this->assertSame([1], $files, 'the operators are separators to the parser, and the number stays whole');
 	}
 
+	public function testTheOrRelaxationSearchesEachLexemeInTheFormTheIndexStores(): void {
+		$this->doc(1, ['u:b'], 'moreno del paciente');   // 'moreno' stems to 'moren'; folding 'moren' again gives 'mor'
+		$q = $this->query();
+		$files = $this->files($q->exacta('moreno inexistente', [], $this->scopeArray(), new Filters(), 10, relax: true)[0]);
+		sort($files);
+		$this->assertSame([1], $files, 'the lexeme moren is joined as stored, not folded a second time to mor');
+	}
+
+	public function testAMultiWordGlossarySpanStillJoinsTheOrRelaxation(): void {
+		$this->doc(1, ['u:b'], 'cesfam norte');   // matches only the alternative, none of the query's own lexemes
+		$pairs = [['centro de salud familiar', 'cesfam']];
+		$q = $this->query();
+		$files = $this->files($q->exacta('protocolo centro de salud familiar inexistente', $pairs, $this->scopeArray(), new Filters(), 10, relax: true)[0]);
+		sort($files);
+		$this->assertSame([1], $files, 'the pair matches the query by its folded words, not by its lexemes');
+	}
+
 	public function testTheSearchPlanIsChosenFromThePositiveWordsAlone(): void {
 		$this->seedCorpus(1, 2500, 'informe relleno', 'application/pdf');
 		$this->doc(2501, ['u:b'], 'informe rarisimo');
