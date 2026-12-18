@@ -13,7 +13,7 @@ import math
 import re
 import unicodedata
 
-CHUNKER_VER = "struct-2"
+CHUNKER_VER = "struct-3"
 MAX_CHUNKS = 2000
 MAX_CHARS = 20000
 TARGET = 350
@@ -25,20 +25,31 @@ MAX_HEADER_TOKENS = 60
 _ORDINALS = (r"primero|segundo|tercero|cuarto|quinto|sexto|séptimo|septimo"
              r"|octavo|noveno|décimo|decimo|undécimo|undecimo|duodécimo|duodecimo")
 _SUFFIXES = r"bis|ter|quáter|quater|quinquies|sexies|septies|octies|nonies|decies"
+# A heading phrase ends the line, takes heading punctuation, or a capital follows: not "Capítulo 3 del presente...",
+# and not a wrapped cross-reference.
+_HEADING_TAIL = r"(?=\s*$|\s*[.:\-–—]|\s+[A-ZÁÉÍÓÚÑ])"
 # "Artículo" is capitalised when it opens an article and lower-case in a cross-reference ("el artículo 173 del Código"),
-# and the label must be followed by punctuation: both keep in-sentence references from opening a new article.
+# and the label must be followed by punctuation: both keep in-sentence references from opening a new article. An
+# optional "transitorio" (any case, after the numeral or as the whole label) needs that punctuation too, so the
+# cross-reference "Artículo 1º transitorio de la Ley N° 20.000 dispone…" stays body text.
 RE_ARTICULO = re.compile(
     r"^((?:Art[íi]culo|ART[ÍI]CULO)\s+"
     rf"(?i:(\d+|{_ORDINALS}"
     r"|[IVXLC]+)(?![A-Za-záéíóúñüÁÉÍÓÚÑÜ])"
-    rf"(?:\s*(?:º|°|\.º|{_SUFFIXES}))*)"
+    rf"(?:\s*(?:º|°|\.º|{_SUFFIXES}))*"
+    r"(?:\s+transitorio)?"
+    r"|transitorio)"
     r"\s*[.\-–]+(?!\d))")      # not "Artículo 21.719": a number with a thousands dot is a reference, not a header
 RE_ESTRUCTURA = re.compile(
     r"^(?P<kw>T[ÍI]TULO|T[íi]tulo|Cap[íi]tulo|CAP[ÍI]TULO|P[áa]rrafo|P[ÁA]RRAFO|LIBRO|Libro)"
     rf"\s+(?:\d+|[IVXLC]+|(?i:{_ORDINALS})|Preliminar|PRELIMINAR|Final|FINAL|[ÚU]nico|[ÚU]NICO)"
     rf"(?:\s*[º°])?(?:\s+(?i:{_SUFFIXES}))?"                # "III bis", never a suffix glued to the numeral ("IIbis")
-    r"(?=\s*$|\s*[.:\-–—]|\s+[A-ZÁÉÍÓÚÑ])"          # a numeral, then nothing, punctuation or a capital: not "Capítulo 3 del presente..."
-    r"|^(?P<tr>[Dd]isposiciones\s+[Tt]ransitorias|DISPOSICIONES\s+TRANSITORIAS|[Aa]rt[íi]culos?\s+[Tt]ransitorios?)\b")
+    rf"{_HEADING_TAIL}"
+    # Transitory titles are plural, title- or upper-case: the singular "Artículo transitorio" is an article label
+    # RE_ARTICULO owns, and a lower-case start is a cross-reference.
+    r"|^(?P<tr>Disposiciones\s+[Tt]ransitorias|DISPOSICIONES\s+TRANSITORIAS"
+    r"|Art[íi]culos\s+[Tt]ransitorios|ART[ÍI]CULOS\s+TRANSITORIOS)"
+    rf"{_HEADING_TAIL}")
 LEVELS = {"LIBRO": 0, "TÍTULO": 1, "TITULO": 1, "CAPÍTULO": 2, "CAPITULO": 2, "PÁRRAFO": 3, "PARRAFO": 3}
 MAX_HEADING_LINE = 100
 RE_SENTENCE = re.compile(r"(?<=[.!?;:])\s+(?=[A-ZÁÉÍÓÚÑ¿¡«\"(])")
