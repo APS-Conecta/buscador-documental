@@ -8,7 +8,7 @@ The supervisor copies the input to <work>/in/<id>.bin and writes <work>/in/<id>.
 budget (`announce`, `granted`).
 
 Both sides treat the other as untrusted: the parser survives any malformed request (it answers with an error and removes
-the file), and the supervisor reads an answer only through a non-following, regular-file-only, size-capped open."""
+the file), and every answer is read only through a non-following, regular-file-only, size-capped open."""
 import json
 import os
 import re
@@ -117,6 +117,17 @@ def _open_regular(path: str):
     return os.fdopen(fd, "rb")
 
 
+def _oversized_answer(fh) -> dict | None:
+    """The one size rule both readers apply before loading an answer (issue 122): the size on the already-open
+    descriptor decides, and a result over RESULT_MAX is never read into memory on either side (issue 96) — an
+    answer that does not fit is too large by definition. A result the child cut off at CHILD_FSIZE is over the cap
+    (RESULT_MAX < CHILD_FSIZE), so a write that died with EFBIG ends as too_large on the parser side, instead of
+    the retryable ocr_failed the truncated JSON would otherwise parse-fail into."""
+    if os.fstat(fh.fileno()).st_size > RESULT_MAX:
+        return {"status": "error", "reason": "too_large", "detail": "answer too large"}
+    return None
+
+
 def _read_answer(path: str) -> dict:
     """Opens only a regular file, without following symlinks, and refuses oversized files before loading them."""
     try:
@@ -124,8 +135,9 @@ def _read_answer(path: str) -> dict:
     except OSError:
         return {"status": "error", "reason": "ocr_failed", "detail": "answer is not a regular file"}
     with fh:
-        if os.fstat(fh.fileno()).st_size > RESULT_MAX:
-            return {"status": "error", "reason": "too_large", "detail": "answer too large"}
+        refusal = _oversized_answer(fh)
+        if refusal:
+            return refusal
         try:
             return json.loads(fh.read(RESULT_MAX + 1))
         except (ValueError, RecursionError):
@@ -229,6 +241,9 @@ def run_child(cmd: list, req: str, res: str, timeout: int, alive=None) -> dict:
                 pass
     try:
         with _open_regular(res) as fh:
+            refusal = _oversized_answer(fh)
+            if refusal:
+                return refusal
             return json.load(fh)
     except (OSError, ValueError, RecursionError):
         pass

@@ -20,6 +20,7 @@ def child(code):
 
 ECHO = "import json,sys; r=json.load(open(sys.argv[1])); json.dump({'status':'ok','pages':['x']*r['n']}, open(sys.argv[2],'w'))"
 SEES_IN = "import json,os,sys; json.dump({'status':'ok','pages':sorted(os.listdir(os.path.dirname(sys.argv[1])))}, open(sys.argv[2],'w'))"   # what the parser can see in in/ while the job runs
+TOO_LARGE = {"status": "error", "reason": "too_large", "detail": "answer too large"}   # what both readers answer for a result over RESULT_MAX (issue 122)
 
 
 @pytest.fixture
@@ -240,7 +241,61 @@ def test_an_oversized_result_is_refused_not_loaded(work, tmp_path, monkeypatch, 
     src.write_bytes(data)
     serve_in_thread(work, cmd)
     out = jobbox.submit(work, "j21", str(src), {"kind": "file"}, timeout=10)
-    assert out == {"status": "error", "reason": "too_large", "detail": "answer too large"}
+    assert out == TOO_LARGE
+
+
+# ---------- issue 122: an answer the child cannot finish writing ends as too_large ----------
+def test_a_result_cut_off_at_the_childs_file_size_limit_is_too_large(work, tmp_path, monkeypatch):
+    """Issue 122: a text file under the input cap can still JSON-encode past the child's RLIMIT_FSIZE (json.dump's
+    default ensure_ascii writes every non-ASCII character as a 6-byte \\uXXXX escape), so the write dies with EFBIG
+    and the result stops at exactly CHILD_FSIZE. run_child reads that size as too_large on the first attempt
+    instead of failing to parse the truncated JSON and reporting the retryable ocr_failed, which the supervisor
+    would answer by downloading and parsing the file five times."""
+    monkeypatch.setattr(jobbox, "CHILD_FSIZE", 1024 * 1024)
+    monkeypatch.setattr(jobbox, "RESULT_MAX", 512 * 1024)     # below CHILD_FSIZE: the cut-off result is over the cap
+    src = tmp_path / "tilde.txt"
+    src.write_bytes(b"\xf1" * 200_000)      # ñ in Windows-1252: 200k chars, ~1.2 MB once escaped into JSON
+    serve_in_thread(work, jobbox.DEFAULT_CHILD)
+    out = jobbox.submit(work, "j122", str(src), {"kind": "file"}, timeout=30)
+    assert out == TOO_LARGE
+
+
+def test_a_result_over_result_max_is_never_loaded_by_the_parser(tmp_path, monkeypatch):
+    """Issue 96: run_child refuses a result over RESULT_MAX before reading it, so the daemon never loads an
+    over-cap answer into memory, whatever the child wrote."""
+    monkeypatch.setattr(jobbox, "RESULT_MAX", 100)
+    out = jobbox.run_child(child("import json,sys; json.dump({'status':'ok','pages':['x'*1000]}, open(sys.argv[2],'w'))"),
+                           str(tmp_path / "req.json"), str(tmp_path / "res.json"), timeout=10)
+    assert out == TOO_LARGE
+
+
+@pytest.mark.parametrize("over", [0, 1], ids=["at-result-max", "one-byte-over"])
+def test_run_child_delivers_the_answer_at_result_max_and_refuses_one_byte_over(tmp_path, monkeypatch, over):
+    """The size rule's edge, on the parser side of it: a result of exactly RESULT_MAX is the child's answer and
+    is loaded; one byte more is too_large, refused without being loaded."""
+    monkeypatch.setattr(jobbox, "RESULT_MAX", 100)
+    answer = json.dumps({"status": "ok", "pages": ["x"]})
+    body = answer + " " * (100 + over - len(answer))       # trailing spaces: still JSON, for an exact file size
+    code = "import sys; open(sys.argv[2], 'w').write(%r)" % body
+    out = jobbox.run_child(child(code), str(tmp_path / "req.json"), str(tmp_path / "res.json"), timeout=10)
+    if over:
+        assert out == TOO_LARGE
+    else:
+        assert out == {"status": "ok", "pages": ["x"]}
+
+
+def test_a_non_json_result_under_the_cap_stays_ocr_failed(tmp_path):
+    """A result that is under the cap but not JSON keeps the crash path (issue 122): ocr_failed with the child's
+    exit code, so an answer unreadable for any other reason stays retryable."""
+    code = "import sys; open(sys.argv[2], 'w').write('{\"pages\": ['); sys.exit(0)"
+    out = jobbox.run_child(child(code), str(tmp_path / "req.json"), str(tmp_path / "res.json"), timeout=10)
+    assert out == {"status": "error", "reason": "ocr_failed", "detail": "child exited 0"}
+
+
+def test_result_max_stays_below_child_fsize():
+    """The invariant the rule rests on (issue 122): RESULT_MAX < CHILD_FSIZE, so a result the child cut off at
+    its file-size limit can never fit under the cap."""
+    assert jobbox.RESULT_MAX < jobbox.CHILD_FSIZE
 
 
 def test_a_symlinked_result_is_not_followed(work, tmp_path):
