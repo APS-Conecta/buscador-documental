@@ -16,6 +16,18 @@ describe('urlState', () => {
 		expect(s).toEqual({ ...DEFAULTS, q: 'a', types: ['pdf'] })
 	})
 
+	// The server's SearchRequest::day rejects with 422 any date checkdate() refuses, so parseState drops it instead of sending a doomed request.
+	it('drops desde/hasta values that are not real calendar days', () => {
+		expect(parseState('?fecha=range&desde=2026-02-31&hasta=2026-13-01')).toEqual({ ...DEFAULTS, when: 'range' })
+		for (const v of ['2026-00-10', '2026-02-00', '2026-04-31', '2025-02-29', '1900-02-29', '0000-01-01']) {
+			expect(parseState(`?fecha=range&desde=${v}`).from).toBe('')
+			expect(parseState(`?fecha=range&hasta=${v}`).to).toBe('')
+		}
+		// Real days stay, leap ones among them: 2024 and 2000 are leap years, 1900 is not.
+		expect(parseState('?fecha=range&desde=2024-02-29&hasta=2026-12-31')).toEqual({ ...DEFAULTS, when: 'range', from: '2024-02-29', to: '2026-12-31' })
+		expect(parseState('?fecha=range&desde=2000-02-29').from).toBe('2000-02-29')
+	})
+
 	it('does not take inherited object keys for modes', () => {
 		expect(parseState('?modo=constructor').mode).toBe('mixta')
 		expect(parseState('?modo=toString').mode).toBe('mixta')
@@ -31,6 +43,10 @@ describe('urlState', () => {
 		const today = new Date('2026-10-15T12:00:00Z')
 		expect(toRequest({ ...DEFAULTS, q: 'x', when: 'week' }, null, today).filters).toEqual({ modified_from: '2026-10-08' })
 		expect(toRequest({ ...DEFAULTS, q: 'x', when: 'range', from: '2026-01-01', to: '2026-02-01' }).filters).toEqual({ modified_from: '2026-01-01', modified_to: '2026-02-01' })
+	})
+
+	it('sends no date bound when parseState dropped an impossible desde', () => {
+		expect(toRequest(parseState('?q=x&fecha=range&desde=2026-02-31')).filters).toEqual({})
 	})
 
 	it('counts relative ranges back from the Santiago calendar day', () => {
