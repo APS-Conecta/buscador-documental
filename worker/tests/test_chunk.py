@@ -322,7 +322,8 @@ def test_a_suffix_glued_to_the_numeral_is_not_a_section_line(line):
                                   "Artículo vigésimo del Código establece que los datos se tratan.",
                                   "Artículo décimo tercero del Código establece que los datos se tratan.",
                                   "Título decimotercero de este reglamento establece que los datos se tratan.",
-                                  "Título vigésimo primero del reglamento establece que los datos se tratan."])
+                                  "Título vigésimo primero del reglamento establece que los datos se tratan.",
+                                  "Artículo decimoterceros.- establece plazos especiales."])
 def test_wrapped_body_lines_are_not_headings(line):
     out = chunk.split([f"Artículo 1.- Texto inicial.\n{line}"])
     assert len(out) == 1 and line in out[0]["text"] and "›" not in (out[0]["heading"] or "").replace("Artículo 1", "")
