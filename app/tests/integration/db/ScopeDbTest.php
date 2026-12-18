@@ -13,7 +13,6 @@ use OCA\BuscadorDocumental\Db\IndexDb;
 use OCA\BuscadorDocumental\Scope\FileTree;
 use OCA\BuscadorDocumental\Scope\ScopeLocked;
 use OCA\BuscadorDocumental\Scope\ScopePredicate;
-use OCA\BuscadorDocumental\Scope\ScopeRules;
 use OCA\BuscadorDocumental\Scope\ScopeSet;
 use OCA\BuscadorDocumental\Scope\ScopeSql;
 use OCA\BuscadorDocumental\Scope\Settings;
@@ -26,11 +25,6 @@ class ScopeDbTest extends DbTestCase {
 
 	private function audit(IndexDb $db): AuditLog {
 		return new AuditLog($db, new Pseudonyms($db));
-	}
-
-	private function rules(IndexDb $db): ScopeRules {
-		$pseudonyms = new Pseudonyms($db);
-		return new ScopeRules($db, new AuditLog($db, $pseudonyms), $pseudonyms);
 	}
 
 	// ---- settings ----
@@ -95,6 +89,33 @@ class ScopeDbTest extends DbTestCase {
 		$log = $db->rows('SELECT action, actor, subject_token, detail FROM aps_search.audit_log ORDER BY id');
 		$this->assertSame(['scope.add', 'scope.add', 'scope.remove'], array_column($log, 'action'));
 		$this->assertStringNotContainsString('admin', json_encode($log), 'actors are pseudonyms');
+	}
+
+	public function testTheSchemaRefusesASecondRuleForTheSameFolderOrForAllGroupfolders(): void {
+		$db = $this->db();
+		$db->execute("INSERT INTO aps_search.scope_rule (kind, file_id, created_by_token) VALUES ('folder', 11, 'w'), ('all_groupfolders', NULL, 'w')");
+		$this->assertStringContainsString('duplicate key', $this->failure(
+			static fn () => $db->execute("INSERT INTO aps_search.scope_rule (kind, file_id, created_by_token) VALUES ('folder', 11, 'l')"),
+		), 'one rule per folder');
+		$this->assertStringContainsString('duplicate key', $this->failure(
+			static fn () => $db->execute("INSERT INTO aps_search.scope_rule (kind, file_id, created_by_token) VALUES ('all_groupfolders', NULL, 'l')"),
+		), 'a NULL file_id counts as equal: one rule for all team folders');
+	}
+
+	public function testAddReturnsTheRuleAnotherRunAlreadyInsertedWithoutASecondAuditRowOrRequest(): void {
+		$db = $this->db();
+		$rules = $this->rules($db);
+		// Written behind our back, as the winning run of a race would leave them.
+		$db->execute("INSERT INTO aps_search.scope_rule (kind, file_id, created_by_token) VALUES ('folder', 11, 'w'), ('all_groupfolders', NULL, 'w')");
+		$ids = array_column($db->rows('SELECT kind, id FROM aps_search.scope_rule'), 'id', 'kind');
+		$this->assertSame((int)$ids['folder'], $rules->addFolder(11, 'admin'), 'the losing run returns the winner\'s id');
+		$this->assertSame((int)$ids['all_groupfolders'], $rules->addGroupfolders('admin'));
+		$this->assertSame(2, $this->rowCount('scope_rule'), 'no second rule of either kind');
+		$this->assertSame([], $db->rows("SELECT action FROM aps_search.audit_log WHERE action = 'scope.add'"), 'the losing run writes no scope.add audit row');
+		$this->assertSame([], $db->rows("SELECT key FROM aps_search.settings WHERE key = 'reconcile_now'"), 'the scope did not move: no evaluation is requested');
+		$rules->addFolder(13, 'admin');
+		$this->assertSame(1, $this->rowCount('audit_log'), 'a rule that really inserts audits exactly one scope.add');
+		$this->assertSame('1', $db->rows("SELECT value FROM aps_search.settings WHERE key = 'reconcile_now'")[0]['value'], 'a rule that really inserts requests an evaluation');
 	}
 
 	public function testTheRuleAndItsAuditRowResolveTheActorTheSameWay(): void {

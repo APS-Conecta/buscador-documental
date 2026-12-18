@@ -11,6 +11,7 @@ use OCA\BuscadorDocumental\Audit\Pseudonyms;
 use OCA\BuscadorDocumental\Db\IndexDb;
 use OCA\BuscadorDocumental\Migration\SqlScript;
 use OCA\BuscadorDocumental\Ops\Throttle;
+use OCA\BuscadorDocumental\Scope\ScopeRules;
 use OCA\BuscadorDocumental\Scope\Settings;
 use OCA\BuscadorDocumental\Search\CandidateQuery;
 use OCA\BuscadorDocumental\Worker\ClaimGuard;
@@ -92,6 +93,12 @@ SQL);
 
 	protected function candidates(): CandidateQuery {
 		return new CandidateQuery(new IndexDb($this->connection($this->app())));
+	}
+
+	/** ScopeRules wired as the app wires it, one Pseudonyms shared with the audit log, so an add audits and requests an evaluation as in production. */
+	protected function rules(IndexDb $db): ScopeRules {
+		$pseudonyms = new Pseudonyms($db);
+		return new ScopeRules($db, new AuditLog($db, $pseudonyms), $pseudonyms);
 	}
 
 	/** The OID of generation 1's HNSW index, or null: a rebuild changes it. */

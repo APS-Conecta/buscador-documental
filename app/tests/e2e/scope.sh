@@ -37,12 +37,13 @@ expect "adds a folder by path" "folder " $OCC buscador:scope:add --path=scope_a:
 expect "adding it again is the same rule" "rule 1:" $OCC buscador:scope:add --path=scope_a:Informes
 expect "preview counts the file below, not the sibling" "files: 1" $OCC buscador:scope:preview
 expect "adds the team-folder rule" "all team folders" $OCC buscador:scope:add --groupfolders
-expect "list shows both rules" "rule 2: all team folders" $OCC buscador:scope:list
+# The re-add above folded into rule 1 and its refused insert still advanced the id sequence, so the team rule is rule 3.
+expect "list shows both rules" "rule 3: all team folders" $OCC buscador:scope:list
 expect "all_readable is refused without the legal gate" "counsel" $OCC buscador:scope:mode all_readable
 expect "an unknown mode is refused" "Unknown scope mode" $OCC buscador:scope:mode everything
 expect "the mode is still opt_in" "mode: opt_in" $OCC buscador:scope:list
-expect "removing a rule works" "rule removed" $OCC buscador:scope:remove 2
-expect "removing a missing rule fails" "No such rule" $OCC buscador:scope:remove 2
+expect "removing a rule works" "rule removed" $OCC buscador:scope:remove 3
+expect "removing a missing rule fails" "No such rule" $OCC buscador:scope:remove 3
 
 [ "$($PSQL -c "select string_agg(action, ',' order by id) from aps_search.audit_log")" = "scope.add,scope.add,scope.remove" ] || die "audit actions"
 ok "every change is audited"

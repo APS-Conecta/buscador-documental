@@ -33,8 +33,8 @@ class S5ClaimTest extends DbTestCase {
 		$this->app()->exec("INSERT INTO aps_search.embedding_profile (gen, profile_id, model, digest, dim, max_tokens, state) VALUES (1, 'p', 'm', 'd', 3, 512, 'active') ON CONFLICT DO NOTHING");
 	}
 
-	public function testSchemaIsFour(): void {
-		$this->assertSame(12, (int)$this->worker()->query('SELECT aps_search.schema_version()')->fetchColumn());
+	public function testSchemaIsCurrent(): void {
+		$this->assertSame(13, (int)$this->worker()->query('SELECT aps_search.schema_version()')->fetchColumn());
 	}
 
 	public function testWithoutSettingsNothingChanges(): void {
