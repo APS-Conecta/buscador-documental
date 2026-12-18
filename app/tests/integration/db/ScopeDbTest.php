@@ -13,7 +13,6 @@ use OCA\BuscadorDocumental\Db\IndexDb;
 use OCA\BuscadorDocumental\Scope\FileTree;
 use OCA\BuscadorDocumental\Scope\ScopeLocked;
 use OCA\BuscadorDocumental\Scope\ScopePredicate;
-use OCA\BuscadorDocumental\Scope\ScopeRules;
 use OCA\BuscadorDocumental\Scope\ScopeSet;
 use OCA\BuscadorDocumental\Scope\ScopeSql;
 use OCA\BuscadorDocumental\Scope\Settings;
@@ -26,11 +25,6 @@ class ScopeDbTest extends DbTestCase {
 
 	private function audit(IndexDb $db): AuditLog {
 		return new AuditLog($db, new Pseudonyms($db));
-	}
-
-	private function rules(IndexDb $db): ScopeRules {
-		$pseudonyms = new Pseudonyms($db);
-		return new ScopeRules($db, new AuditLog($db, $pseudonyms), $pseudonyms);
 	}
 
 	// ---- settings ----

@@ -6,8 +6,6 @@ declare(strict_types=1);
 
 namespace OCA\BuscadorDocumental\Tests\integration\db;
 
-use OCA\BuscadorDocumental\Audit\AuditLog;
-use OCA\BuscadorDocumental\Audit\Pseudonyms;
 use OCA\BuscadorDocumental\Db\IndexDb;
 use OCA\BuscadorDocumental\Migration\SqlScript;
 use OCA\BuscadorDocumental\Scope\ScopeRules;
@@ -28,7 +26,7 @@ class ScopeRuleUniqueSchemaTest extends DbTestCase {
 				['id' => 1, 'kind' => 'folder', 'file_id' => 11],
 				['id' => 3, 'kind' => 'all_groupfolders', 'file_id' => null],
 				['id' => 5, 'kind' => 'folder', 'file_id' => 12],
-			], $this->rules($app)->all(), 'one rule per (kind, file_id), the lowest id of each');
+			], $this->rulesFor($app)->all(), 'one rule per (kind, file_id), the lowest id of each');
 			$this->assertStringContainsString('duplicate key', $this->failure(
 				static fn () => $app->exec("INSERT INTO aps_search.scope_rule (kind, file_id, created_by_token) VALUES ('folder', 11, 'l')"),
 			), 'the upgraded schema refuses a second rule for the same folder');
@@ -40,7 +38,7 @@ class ScopeRuleUniqueSchemaTest extends DbTestCase {
 			foreach (SqlScript::upgradeToV13() as $st) {
 				$app->exec($st);
 			}
-			$rules = $this->rules($app);
+			$rules = $this->rulesFor($app);
 			$before = $rules->current();
 			$this->assertSame([11, 12], $before->folderIds);
 			$this->assertTrue($before->allGroupfolders);
@@ -77,9 +75,8 @@ class ScopeRuleUniqueSchemaTest extends DbTestCase {
 		}
 	}
 
-	private function rules(PDO $app): ScopeRules {
-		$db = new IndexDb($this->connection($app));
-		$pseudonyms = new Pseudonyms($db);
-		return new ScopeRules($db, new AuditLog($db, $pseudonyms), $pseudonyms);
+	/** The base helper's wiring on one of this test's raw PDO connections. */
+	private function rulesFor(PDO $app): ScopeRules {
+		return $this->rules(new IndexDb($this->connection($app)));
 	}
 }
