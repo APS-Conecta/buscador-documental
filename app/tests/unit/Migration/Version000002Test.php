@@ -15,6 +15,8 @@ use OCP\Migration\IOutput;
 use PHPUnit\Framework\TestCase;
 
 class Version000002Test extends TestCase {
+	private Closure $schemaClosure;
+
 	private function migrate(?int $schemaVer): array {
 		$ran = [];
 		$db = $this->createMock(IDBConnection::class);
@@ -25,7 +27,8 @@ class Version000002Test extends TestCase {
 			$ran[] = $sql;
 			return 0;
 		});
-		(new Version000002Date20261017000000($db))->changeSchema($this->createMock(IOutput::class), static fn () => $this->createMock(ISchemaWrapper::class), []);
+		$this->schemaClosure = static fn () => $this->createMock(ISchemaWrapper::class);
+		(new Version000002Date20261017000000($db))->changeSchema($this->createMock(IOutput::class), $this->schemaClosure, []);
 		return $ran;
 	}
 
@@ -39,6 +42,11 @@ class Version000002Test extends TestCase {
 
 	public function testMissingSchemaMetaMeansNothingToUpgrade(): void {
 		$this->assertSame([], $this->migrate(null), 'the first migration creates everything; this one must not run before it');
+	}
+
+	public function testTheSchemaClosureItHandsToChangeSchemaReturnsASchemaWrapper(): void {
+		$this->migrate(2);
+		$this->assertInstanceOf(ISchemaWrapper::class, ($this->schemaClosure)());
 	}
 
 	public function testAFailureHalfwayRollsEverythingBackAndRethrows(): void {
