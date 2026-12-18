@@ -109,8 +109,12 @@ SQL);
 	protected function seedFile(int $fileId, string $etag = 'e1', ?string $hash = null): void {
 		$this->app()->prepare("INSERT INTO aps_search.file_state (file_id, etag, content_hash, text_state) VALUES (?, ?, ?, 'pending')")
 			->execute([$fileId, $etag, $hash]);
-		$this->app()->prepare("INSERT INTO aps_search.job (lane, file_id, idem_key) VALUES ('text', ?, ?)")
-			->execute([$fileId, "$fileId:$etag"]);
+		$this->queueTextJob($fileId, $etag);
+	}
+
+	/** The text-lane job of a file, as FileIndexer and the outbox queue it: idem key `<file_id>:<etag>`. */
+	private function queueTextJob(int $fileId, string $etag): void {
+		$this->app()->prepare("INSERT INTO aps_search.job (lane, file_id, idem_key) VALUES ('text', ?, ?)")->execute([$fileId, "$fileId:$etag"]);
 	}
 
 	/** @return array{job_id:int, lease_epoch:int, file_id:int, etag:string}|null */
@@ -134,7 +138,7 @@ SQL);
 	/** A changed file back in the pipeline, as the outbox puts it: `pending` with a new etag and a text job to claim. */
 	protected function readAgain(int $fileId, string $etag): void {
 		$this->app()->prepare('UPDATE aps_search.file_state SET etag = ?, text_state = \'pending\', skip_reason = NULL WHERE file_id = ?')->execute([$etag, $fileId]);
-		$this->app()->prepare("INSERT INTO aps_search.job (lane, file_id, idem_key) VALUES ('text', ?, ?)")->execute([$fileId, "$fileId:$etag"]);
+		$this->queueTextJob($fileId, $etag);
 	}
 
 	protected function write(PDO $pdo, array $claim, array $over = []): void {
