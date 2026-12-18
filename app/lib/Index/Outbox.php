@@ -53,10 +53,16 @@ class Outbox {
 		return array_map(static fn (array $r): array => ['id' => (int)$r['id'], 'file_id' => (int)$r['file_id'], 'kind' => (string)$r['kind']], $rows);
 	}
 
-	/** @param list<int> $ids */
+	/** Settles the given rows and the parked rows of the same (file, kind): one successful evaluation covers every earlier event for them (ADR-0013). @param list<int> $ids */
 	public function done(array $ids): void {
 		if ($ids !== []) {
-			$this->db->execute('UPDATE aps_search.outbox SET processed_at = now() WHERE id = ANY(?::bigint[])', ['{' . implode(',', $ids) . '}']);
+			$ids = '{' . implode(',', $ids) . '}';
+			$this->db->execute(
+				'UPDATE aps_search.outbox o SET processed_at = now() WHERE o.id = ANY(?::bigint[])
+				 OR (o.processed_at IS NULL AND o.attempts >= ' . self::MAX_ATTEMPTS . '
+				     AND (o.file_id, o.kind) IN (SELECT file_id, kind FROM aps_search.outbox WHERE id = ANY(?::bigint[])))',
+				[$ids, $ids],
+			);
 		}
 	}
 
