@@ -379,6 +379,33 @@ class HybridPgTest extends DbTestCase {
 		$this->assertSame([], $this->files($q->exacta($thirteen, [], $this->scopeArray(), new Filters(), 10, relax: true)[0]), 'the thirteenth word stays out: at most MAX_RELAX_TERMS words join');
 	}
 
+	public function testTheOrRelaxationSearchesTheLexemesTheIndexStoresForADottedNumber(): void {
+		$this->doc(1, ['u:b'], 'Decreto 21.719');
+		$this->doc(2, ['u:b'], 'artículo 21 del reglamento');
+		$q = $this->query();
+		$files = $this->files($q->exacta('ley 21.719', [], $this->scopeArray(), new Filters(), 10, relax: true)[0]);
+		sort($files);
+		$this->assertSame([1], $files, 'the whole 21.719 lexeme matches, a standalone 21 does not');
+	}
+
+	public function testTheOrRelaxationSearchesARutAsTheIndexStoresIt(): void {
+		$this->doc(1, ['u:b'], 'rut 12.345.678-9 del titular');
+		$this->doc(2, ['u:b'], 'folio 12.345.678 pagado');
+		$this->doc(3, ['u:b'], 'expediente 12 345 678');
+		$q = $this->query();
+		$files = $this->files($q->exacta('12.345.678-9', [], $this->scopeArray(), new Filters(), 10, relax: true)[0]);
+		sort($files);
+		$this->assertSame([1, 2], $files, '12.345.678 is one lexeme and -9 another, as the index stores them');
+	}
+
+	public function testTheRelaxedQueryNeverTakesUserPunctuationAsTsquerySyntax(): void {
+		$this->doc(1, ['u:b'], 'Decreto 21.719');
+		$q = $this->query();
+		$files = $this->files($q->exacta('ley & 21.719 | (anexo) !: "x y"', [], $this->scopeArray(), new Filters(), 10, relax: true)[0]);
+		sort($files);
+		$this->assertSame([1], $files, 'the operators are separators to the parser, and the number stays whole');
+	}
+
 	public function testTheSearchPlanIsChosenFromThePositiveWordsAlone(): void {
 		$this->seedCorpus(1, 2500, 'informe relleno', 'application/pdf');
 		$this->doc(2501, ['u:b'], 'informe rarisimo');
