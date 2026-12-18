@@ -304,7 +304,7 @@ def test_word_and_suffixed_numerals_are_section_lines(line):
     assert chunk.RE_ESTRUCTURA.match(line)
 
 
-@pytest.mark.parametrize("line", ["Capítulo IIbis", "Título 5ter Normas"])
+@pytest.mark.parametrize("line", ["Capítulo IIbis", "Título 5ter Normas", "Título Decimobis"])
 def test_a_suffix_glued_to_the_numeral_is_not_a_section_line(line):
     assert not chunk.RE_ESTRUCTURA.match(line)
 
@@ -317,7 +317,12 @@ def test_a_suffix_glued_to_the_numeral_is_not_a_section_line(line):
                                   "disposiciones transitorias de esta ley.",
                                   "artículo primero transitorio de esta ley.",
                                   "Artículo 1º transitorio de la Ley N° 20.000 dispone plazos especiales.",
-                                  "Artículo transitorio"])
+                                  "Artículo transitorio",
+                                  "el artículo vigésimo del Código establece.",
+                                  "Artículo vigésimo del Código establece que los datos se tratan.",
+                                  "Artículo décimo tercero del Código establece que los datos se tratan.",
+                                  "Título decimotercero de este reglamento establece que los datos se tratan.",
+                                  "Título vigésimo primero del reglamento establece que los datos se tratan."])
 def test_wrapped_body_lines_are_not_headings(line):
     out = chunk.split([f"Artículo 1.- Texto inicial.\n{line}"])
     assert len(out) == 1 and line in out[0]["text"] and "›" not in (out[0]["heading"] or "").replace("Artículo 1", "")
@@ -375,3 +380,39 @@ def test_a_bare_transitory_article_is_an_article_not_a_section():
 def test_transitory_section_titles_stay_section_headings(line):
     out = chunk.split([f"{line}\nArtículo 6.- Otro."])
     assert out[0]["heading"] == f"{line} › Artículo 6"
+
+
+# ---------- word ordinals past duodécimo (#118) ----------
+def test_ordinal_word_articles_and_sections_past_duodecimo_open_on_their_own():
+    page = "\n".join(["TÍTULO DUODÉCIMO",
+                      "Artículo duodécimo.- Uno.",
+                      "Artículo decimotercero.- Dos.",
+                      "Artículo décimo cuarto.- Tres.",
+                      "Artículo vigésimo.- Cuatro.",
+                      "TÍTULO DECIMOTERCERO",
+                      "Artículo 200.- Cinco."])
+    out = chunk.split([page])
+    assert [c["heading"] for c in out] == ["TÍTULO DUODÉCIMO › Artículo duodécimo",
+                                           "TÍTULO DUODÉCIMO › Artículo decimotercero",
+                                           "TÍTULO DUODÉCIMO › Artículo décimo cuarto",
+                                           "TÍTULO DUODÉCIMO › Artículo vigésimo",
+                                           "TÍTULO DECIMOTERCERO › Artículo 200"]
+    for c in out:  # a label never leaks into another article's body, and no body ends in a trailing title line
+        body = c["text"].split("\n", 1)[1] if "\n" in c["text"] else ""
+        assert "decimotercero.-" not in body and "décimo cuarto.-" not in body and "vigésimo.-" not in body
+        assert not body.rstrip().endswith("TÍTULO DECIMOTERCERO")
+
+
+@pytest.mark.parametrize("label", ["Artículo decimotercero.-", "Artículo décimo tercero.-",
+                                   "Artículo decimoctavo.-", "Artículo vigésimo.-",
+                                   "Artículo vigesimoprimero.-", "Artículo vigésimo primero.-",
+                                   "Artículo nonagésimo noveno.-", "ARTÍCULO TRIGÉSIMO.-"])
+def test_ordinal_word_labels_past_duodecimo_keep_their_full_ordinal(label):
+    m = chunk.RE_ARTICULO.match(label + " Texto del artículo.")
+    assert m and m.group(1) == label
+
+
+@pytest.mark.parametrize("line", ["TÍTULO DECIMOTERCERO", "Título Vigésimo", "CAPÍTULO DÉCIMO QUINTO",
+                                  "LIBRO VIGESIMOPRIMERO"])
+def test_sections_numbered_with_ordinal_words_past_duodecimo_are_section_lines(line):
+    assert chunk.RE_ESTRUCTURA.match(line)
