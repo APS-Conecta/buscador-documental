@@ -49,7 +49,7 @@ class ReconcileTest extends DbTestCase {
 	}
 
 	/** The folder chain the fixture tree gives each stated file, the chain FileIndexer stores from FileFactsSource's walk;
-	 * ids off the tree (deleted behind its back) keep none: no forward pass ever reads them. */
+	 * ids off the tree keep none. */
 	private function chain(int $id): ?array {
 		return match ($id) {
 			13, 17 => [12, 11, 10],

@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\BuscadorDocumental\Reconcile;
 
 use OCA\BuscadorDocumental\Acl\ExclusionChecker;
+use OCA\BuscadorDocumental\Acl\FileFactsSource;
 use OCA\BuscadorDocumental\Audit\Pseudonyms;
 use OCA\BuscadorDocumental\Db\IndexDb;
 use OCA\BuscadorDocumental\Index\Outbox;
@@ -21,8 +22,9 @@ use OCA\BuscadorDocumental\Scope\Settings;
  *
  *  eligible  -> reconcile_node: scope rules, minus everything under a file tagged rag-excluded
  *  reverse   -> outbox rows for known files that are gone from Nextcloud or are no longer eligible (removals go first)
- *  forward   -> outbox rows for files that should be indexed but are missing, stale, moved storage, or were erased for a
- *               reason that no longer holds (additions; only these count towards the per-day cap)
+ *  forward   -> outbox rows for files that should be indexed but are missing, stale, moved storage, holding a stale
+ *               folder chain, or erased for a reason that no longer holds (additions; only these count towards the
+ *               per-day cap)
  *  acl       -> weekly: every indexed file's principals are recomputed (marked dirty; the processor refreshes them)
  *  house     -> tombstones past their date, audit retention, processed outbox rows, old runs
  *
@@ -196,17 +198,33 @@ class Reconciler {
 			SELECT ?::bigint, e.file_id FROM (" . $eligible . ') e WHERE NOT EXISTS (SELECT 1 FROM excl x WHERE x.fileid = e.file_id) ON CONFLICT DO NOTHING';
 	}
 
+	/** Additions: one window's eligible files, queued when the state is missing or stale, the storage moved, or the
+	 * stored folder chain differs from the chain FileFactsSource walks today (a folder moved within one storage). The
+	 * walk here follows that walk, its depth cap included, so a chain cut off at the cap counts as current. */
 	private function forwardSql(): string {
-		return "INSERT INTO aps_search.outbox (file_id, kind)
-			SELECT n.file_id, 'file' FROM aps_search.reconcile_node n
-			JOIN *PREFIX*filecache f ON f.fileid = n.file_id
-			LEFT JOIN aps_search.file_state fs ON fs.file_id = n.file_id
-			LEFT JOIN aps_search.file_meta fm ON fm.file_id = n.file_id
-			WHERE n.run_id = ? AND n.file_id > ? AND n.file_id <= ?
-			  AND (fs.file_id IS NULL
+		return "WITH RECURSIVE eligible AS (
+				SELECT n.file_id, f.parent, f.etag, f.storage FROM aps_search.reconcile_node n
+				JOIN *PREFIX*filecache f ON f.fileid = n.file_id
+				WHERE n.run_id = ? AND n.file_id > ? AND n.file_id <= ?
+			), chain AS (
+				SELECT file_id, parent::bigint AS node, 1 AS len FROM eligible WHERE parent > 0
+				UNION ALL
+				SELECT c.file_id, p.parent::bigint, c.len + 1 FROM chain c
+				JOIN *PREFIX*filecache p ON p.fileid = c.node
+				WHERE c.len < " . FileFactsSource::MAX_DEPTH . " AND p.parent > 0
+			), cur AS (
+				SELECT file_id, array_agg(node ORDER BY len) AS ancestors FROM chain GROUP BY file_id
+			)
+			INSERT INTO aps_search.outbox (file_id, kind)
+			SELECT e.file_id, 'file' FROM eligible e
+			LEFT JOIN aps_search.file_state fs ON fs.file_id = e.file_id
+			LEFT JOIN aps_search.file_meta fm ON fm.file_id = e.file_id
+			LEFT JOIN cur ON cur.file_id = e.file_id
+			WHERE (fs.file_id IS NULL
 			       OR fs.skip_reason IN (" . self::REASONS . ")
-			       OR fs.etag IS DISTINCT FROM f.etag
-			       OR fm.storage_id IS DISTINCT FROM f.storage)
+			       OR fs.etag IS DISTINCT FROM e.etag
+			       OR fm.storage_id IS DISTINCT FROM e.storage
+			       OR fm.ancestors IS DISTINCT FROM coalesce(cur.ancestors, '{}'::bigint[]))
 			ON CONFLICT DO NOTHING";
 	}
 

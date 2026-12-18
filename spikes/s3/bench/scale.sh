@@ -36,7 +36,9 @@ echo "loaded $FILES files"
 # index state: 60% up to date, 5% stale etag, 40% never indexed; plus 2% orphans (files that no longer exist)
 $PSQL -c "insert into aps_search.file_state (file_id, etag, text_state)
   select f.fileid, case when f.fileid % 20 = 0 then 'OLD' else f.etag end, 'indexed' from oc_filecache f where f.storage = $STORAGE and f.mimetype = $PDF and f.fileid % 10 < 6"
-$PSQL -c "insert into aps_search.file_meta (file_id, name, storage_id) select file_id, 'f', $STORAGE from aps_search.file_state"
+# the folder chain the indexer writes, so the "up to date" rows really are up to date once the forward pass compares it
+$PSQL -c "insert into aps_search.file_meta (file_id, name, storage_id, ancestors)
+  select s.file_id, 'f', $STORAGE, array[f.parent, $TOP, $ROOT] from aps_search.file_state s join oc_filecache f on f.fileid = s.file_id"
 $PSQL -c "insert into aps_search.file_state (file_id, etag, text_state) select 900000000 + g, 'x', 'indexed' from generate_series(1, $((N / 50))) g"
 $PSQL -c "analyze oc_filecache; analyze aps_search.file_state; analyze aps_search.file_meta"
 $OCC buscador:scope:add --folder-id="$TOP" >/dev/null
