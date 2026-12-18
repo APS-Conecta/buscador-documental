@@ -27,6 +27,7 @@ export const REASON_PHRASES = {
 export const CHECKS = {
 	schema: 'Versión de la base de datos',
 	database_roles: 'Permisos de la base de datos',
+	worker_role_limits: 'Límites del servicio de lectura',
 	extension_unaccent: 'Búsqueda sin tildes',
 	worker_secret: 'Clave del servicio de lectura',
 	exclusion_tag: 'Etiqueta de exclusión',
