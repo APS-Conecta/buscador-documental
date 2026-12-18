@@ -61,11 +61,16 @@ class DoctorTest extends DbTestCase {
 		return new Doctor($db, new Settings($db), $cfg, $sys, $embed, new CandidateQuery($db), $exclusion, $encryption);
 	}
 
-	/** @return array<string, array{status: string, detail: string}> */
+	/** @return array<string, array{status: string, detail: string, code?: string, values?: array<string, int|string>}> */
 	private function checks(): array {
 		$out = [];
 		foreach ($this->doctor()->run() as $c) {
-			$out[$c['id']] = ['status' => $c['status'], 'detail' => $c['detail']];
+			$row = ['status' => $c['status'], 'detail' => $c['detail']];
+			if (isset($c['code'])) {
+				$row['code'] = $c['code'];
+				$row['values'] = $c['values'];
+			}
+			$out[$c['id']] = $row;
 		}
 		return $out;
 	}
@@ -119,13 +124,17 @@ class DoctorTest extends DbTestCase {
 		$this->cron = 'ajax';
 		$this->assertSame('warn', $this->statusOf('background_jobs'));
 		$this->app()->exec("INSERT INTO aps_search.settings (key, value) VALUES ('paused', '1')");
-		$this->assertSame('warn', $this->statusOf('paused'));
+		$paused = $this->checks()['paused'];
+		$this->assertSame(['status' => 'warn', 'detail' => 'reading is paused: occ buscador:resume', 'code' => 'reading_paused', 'values' => []], $paused);
 	}
 
 	public function testWorkerLivenessMattersOnlyWhenThereIsWork(): void {
 		$this->assertSame('ok', $this->statusOf('worker_alive'), 'no work, no worker: fine');
 		$this->seedFile(1);
-		$this->assertSame('fail', $this->statusOf('worker_alive'), 'work waiting and no worker ever seen');
+		$waiting = $this->checks()['worker_alive'];
+		$this->assertSame('fail', $waiting['status'], 'work waiting and no worker ever seen');
+		$this->assertSame('worker_never_connected', $waiting['code']);
+		$this->assertSame(['jobs' => 1], $waiting['values']);
 		$this->worker()->prepare('SELECT * FROM aps_search.claim_job(?, 0, ?, 900)')->execute(['text', 'w1']);
 		$this->assertSame('ok', $this->statusOf('worker_alive'));
 		$this->app()->exec("UPDATE aps_search.worker_seen SET at = now() - interval '20 minutes'");
@@ -137,7 +146,10 @@ class DoctorTest extends DbTestCase {
 	public function testParkedEventsAndAnOldPermissionBacklogAreFlagged(): void {
 		$this->assertSame('ok', $this->statusOf('outbox'));
 		$this->app()->exec("INSERT INTO aps_search.outbox (file_id, kind, attempts) VALUES (1, 'file', 5)");
-		$this->assertSame('warn', $this->statusOf('outbox'));
+		$outbox = $this->checks()['outbox'];
+		$this->assertSame('warn', $outbox['status']);
+		$this->assertSame('outbox_stuck', $outbox['code']);
+		$this->assertSame(['parked' => 1, 'old' => 0], $outbox['values']);
 		$this->app()->exec("INSERT INTO aps_search.file_state (file_id, etag, text_state, acl_dirty, acl_dirty_since) VALUES (9, 'e', 'indexed', true, now() - interval '2 hours')");
 		$this->assertSame('warn', $this->statusOf('permission_backlog'));
 		$this->app()->exec("UPDATE aps_search.file_state SET acl_dirty_since = now() - interval '8 hours'");
