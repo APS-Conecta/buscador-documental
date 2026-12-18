@@ -63,16 +63,20 @@ class ScopeRules {
 	}
 
 	private function add(string $kind, ?int $fileId, Actor|string $actor): int {
-		$existing = $this->db->rows(
-			'SELECT id FROM aps_search.scope_rule WHERE kind = ? AND file_id IS NOT DISTINCT FROM ?::bigint',
-			[$kind, $fileId],
+		// One statement, so two concurrent runs cannot both pass a check-then-insert gap: the loser meets the unique key.
+		$inserted = $this->db->rows(
+			'INSERT INTO aps_search.scope_rule (kind, file_id, created_by_token) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING id',
+			[$kind, $fileId, $this->pseudonyms->actorToken($actor)],
 		);
-		if ($existing !== []) {
-			return (int)$existing[0]['id'];
+		if ($inserted === []) {
+			// Another run added the same rule, or it was written behind our back: the scope did not move, so no audit row
+			// and no evaluation request; return the existing id.
+			return (int)$this->db->rows(
+				'SELECT id FROM aps_search.scope_rule WHERE kind = ? AND file_id IS NOT DISTINCT FROM ?::bigint',
+				[$kind, $fileId],
+			)[0]['id'];
 		}
-		$id = (int)$this->db->rows('INSERT INTO aps_search.scope_rule (kind, file_id, created_by_token) VALUES (?, ?, ?) RETURNING id', [
-			$kind, $fileId, $this->pseudonyms->actorToken($actor),
-		])[0]['id'];
+		$id = (int)$inserted[0]['id'];
 		$this->audit->record($actor, 'scope.add', null, ['rule_id' => $id, 'kind' => $kind]);
 		(new Settings($this->db))->requestEvaluation();
 		return $id;
