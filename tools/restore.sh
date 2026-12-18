@@ -33,7 +33,7 @@ hmac_sha256() {
 }
 [ -f "$IN" ] || fail "the backup file does not exist"
 [ -f "$KEY" ] && [ ! -L "$KEY" ] || fail "the key file does not exist (or is a symbolic link)"
-case "$DB" in *[=' ']*) fail "TARGET_DATABASE must be a database name, not a connection string";; esac
+case "$DB" in *[=' ']*|postgresql://*|postgres://*) fail "TARGET_DATABASE must be a database name, not a connection string";; esac
 [ -f "$IN.hmac" ] || fail "the keyed checksum $IN.hmac is missing: a backup without it cannot be trusted"
 BD_BACKUP_MAC=$( { printf 'mac:'; cat "$KEY"; } | openssl dgst -sha256 -r | cut -d' ' -f1)
 [ "$(hmac_sha256 "$BD_BACKUP_MAC" < "$IN")" = "$(cat "$IN.hmac")" ] || fail "the keyed checksum does not match: the backup was altered, or the key is not the one that made it"

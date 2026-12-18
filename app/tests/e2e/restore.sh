@@ -138,6 +138,14 @@ BAD=$(DBX bash /tmp/restore.sh /tmp/t.bak bd_restore_test 2>&1 || true); grep -q
 DBX rm -f /tmp/t.bak.hmac
 BAD=$(DBX bash /tmp/restore.sh /tmp/t.bak bd_restore_test 2>&1 || true); grep -q "keyed checksum .* is missing" <<<"$BAD" || die "a backup without its keyed checksum was accepted: $BAD"
 BAD=$(DBX bash /tmp/restore.sh /tmp/x.bak "dbname=nextcloud host=evil" 2>&1 || true); grep -q "not a connection string" <<<"$BAD" || die "a connection string was accepted as the target: $BAD"
+# libpq also reads a postgresql:// or postgres:// value as a connection string: both are refused as targets. The URIs name
+# a port nothing listens on, so a target the guard let through shows up as a psql connection error, not the refusal message.
+for URI in "postgresql://127.0.0.9:1/otherdb" "postgres://127.0.0.9:1/otherdb"; do
+	BAD=$(DBX bash /tmp/restore.sh /tmp/x.bak "$URI" 2>&1 || true)
+	grep -q "not a connection string" <<<"$BAD" || die "a $URI target was accepted: $BAD"
+	if grep -q "psql:" <<<"$BAD"; then die "the $URI target was refused only after psql had tried to connect: $BAD"; fi
+done
+ok "a postgresql:// or postgres:// URI target is refused as a connection string, before anything connects"
 ok "an altered backup is refused whatever checksum is recomputed without the key; a missing keyed checksum and a connection-string target are refused too"
 DBX sh -c 'head -c 3 /dev/urandom | od -An -tx1 > /dev/null; printf "abc\n%s\n" "$(head -c 60 /dev/urandom | base64 -w0)" > /tmp/twoline.key; chmod 600 /tmp/twoline.key'
 BAD=$($C exec -T -e PGUSER=postgres -e BD_BACKUP_KEY_FILE=/tmp/twoline.key db bash /tmp/restore.sh /tmp/x.bak bd_restore_test 2>&1 || true); grep -qE "wrong key|already has|keyed checksum does not match" <<<"$BAD" || die "unexpected: $BAD"
