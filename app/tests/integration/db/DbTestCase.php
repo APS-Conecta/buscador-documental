@@ -107,6 +107,13 @@ SQL);
 		return $oid === null ? null : (int)$oid;
 	}
 
+	/** The stored definition of one SQL function, as pg_get_functiondef renders it. */
+	protected function functionDef(PDO $db, string $signature): string {
+		$s = $db->prepare('SELECT pg_get_functiondef(?::regprocedure)');
+		$s->execute([$signature]);
+		return (string)$s->fetchColumn();
+	}
+
 	/** Writes a settings row the way the occ commands do, bypassing their validation. */
 	protected function set(string $k, string $v): void {
 		$this->app()->prepare('INSERT INTO aps_search.settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value')->execute([$k, $v]);

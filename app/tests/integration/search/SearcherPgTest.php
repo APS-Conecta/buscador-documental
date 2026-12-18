@@ -124,6 +124,27 @@ class SearcherPgTest extends DbTestCase {
 		}
 	}
 
+	public function testAPermanentSkipPurgesTheRowsAndChangesNoSearchResult(): void {
+		$this->boot();
+		$this->doc(1, ['u:b'], 'La hemoglobina glicosilada del paciente', [1, 0, 0]);
+		$this->doc(2, ['u:b'], 'La hemoglobina glicosilada compartida del paciente', [0.9, 0.1, 0]);
+		$a = $this->app();
+		$a->exec("UPDATE aps_search.file_state SET etag = 'e2', text_state = 'pending' WHERE file_id = 2");
+		$a->exec("INSERT INTO aps_search.job (lane, file_id, idem_key) VALUES ('text', 2, '2:e2')");
+		$c = $this->claim($this->worker());
+		$this->assertSame(2, $c['file_id']);
+		$this->giveUpTextJob($c, 'encrypted');           // a password is added: the new version is skipped for good
+		$this->assertSame(0, (int)$a->query('SELECT count(*) FROM aps_search.page WHERE file_id = 2')->fetchColumn());
+		$this->assertSame(0, (int)$a->query('SELECT count(*) FROM aps_search.chunk WHERE file_id = 2')->fetchColumn());
+		$this->assertSame(0, (int)$a->query('SELECT count(*) FROM aps_search.chunk_vec_1 WHERE file_id = 2')->fetchColumn());
+		foreach (['exacta', 'significado', 'mixta'] as $mode) {
+			$out = $this->searcher()->search('b', $this->req(['mode' => $mode]));
+			$this->assertSame('ok', $out['status'], $mode);
+			$this->assertSame([1], $this->ids($out), "$mode: the skipped file stays out of the results");
+			$this->assertSame(1, $out['page']['total'], $mode);
+		}
+	}
+
 	public function testAnAccentedStopWordDoesNotKeepDocumentsOutOfTheResults(): void {
 		$this->boot();
 		// 26 documents match the strict form of the query (at or above THIN, so the OR relaxation never runs);

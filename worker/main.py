@@ -41,7 +41,7 @@ SILENT_DB_ERRORS = ("stale_lease", "etag_mismatch", "hash_mismatch", "file_skipp
 LOW_DISK_FLOOR = 1024 ** 3      # issue 30: while the work volume holds less than this, the loop claims nothing
 
 
-SUPPORTED_SCHEMA = 13          # aps_search.schema_meta.schema_ver this worker was written for (016_scope_rule_unique.sql)
+SUPPORTED_SCHEMA = 14          # aps_search.schema_meta.schema_ver this worker was written for (017_skip_purge.sql)
 
 
 def check_schema(conn):

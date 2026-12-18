@@ -36,7 +36,7 @@ class GiveUpGuardSchemaTest extends DbTestCase {
 				}
 			}
 			$this->assertSame(6, (int)$app->query('SELECT schema_ver FROM aps_search.schema_meta')->fetchColumn());
-			foreach ([SqlScript::upgradeToV7(), SqlScript::upgradeToV8(), SqlScript::upgradeToV9()] as $step) {   // as a fresh install runs them: 7 redefines both functions, 9 fail_job
+			foreach ([SqlScript::upgradeToV7(), SqlScript::upgradeToV8(), SqlScript::upgradeToV9(), SqlScript::upgradeToV10(), SqlScript::upgradeToV11(), SqlScript::upgradeToV12(), SqlScript::upgradeToV13(), SqlScript::upgradeToV14()] as $step) {   // as a fresh install runs them: 7 redefines both functions, 9 and 14 fail_job
 				foreach ($step as $st) {
 					$app->exec($st);
 				}
@@ -49,10 +49,6 @@ class GiveUpGuardSchemaTest extends DbTestCase {
 
 	/** @return list<string> */
 	private function definitions(PDO $db): array {
-		$s = $db->prepare('SELECT pg_get_functiondef(?::regprocedure)');
-		return array_map(static function (string $fn) use ($s): string {
-			$s->execute([$fn]);
-			return (string)$s->fetchColumn();
-		}, self::GUARDED);
+		return array_map(fn (string $fn): string => $this->functionDef($db, $fn), self::GUARDED);
 	}
 }
