@@ -52,7 +52,7 @@ class CandidateQuery {
 		if ($relax === false || ($relax === null && count($strict) >= self::THIN)) {
 			return [$strict, $strictFull];
 		}
-		$or = $this->relaxedTsquery($words, $common, $pairs);
+		$or = $this->relaxedTsquery($query, $words, $common, $pairs);
 		if ($or === null) {
 			return [$strict, $strictFull];
 		}
@@ -180,19 +180,23 @@ class CandidateQuery {
 		return [$sql, $params];
 	}
 
-	/** @param list<string> $words the query's positive folded words (an excluded word never joins the OR) @param list<string> $common the ones exacta() already found common @param list<array{0: string, 1: string}> $pairs @return array{0: string, 1: list<string>}|null null when fewer than two positive words leave nothing to relax */
-	private function relaxedTsquery(array $words, array $common, array $pairs): ?array {
+	/** @param list<string> $words the query's positive lexemes (an excluded word never joins the OR) @param list<string> $common the ones exacta() already found common @param list<array{0: string, 1: string}> $pairs @return array{0: string, 1: list<string>}|null null when fewer than two positive terms leave nothing to relax */
+	private function relaxedTsquery(string $query, array $words, array $common, array $pairs): ?array {
 		if (count($words) < 2) {
 			return null;
 		}
+		$folded = Glossary::positiveWords($query);      // a glossary pair stands for the query's folded words, not for its lexemes
 		$rare = array_values(array_diff($words, $common));
 		$or = $rare === [] ? $words : $rare;       // all common, or no statistics yet: all of them stay
-		$sql = 'to_tsquery(' . self::CFG . ', ?)';
-		$params = [implode(' | ', $or)];
+		// The terms are already the lexemes the index stores, so each joins as a quoted tsquery term: `to_tsquery` would fold
+		// each one again (`rellen` becomes `rell`), and a bare term holding the parser's own syntax (the `:` of a url port) raises
+		// on the cast; quoting keeps every lexeme whole, an embedded `'` doubled.
+		$sql = '?::tsquery';
+		$params = [implode(' | ', array_map(static fn (string $t): string => "'" . str_replace("'", "''", $t) . "'", $or))];
 		foreach ($pairs as [$standsFor, $alternative]) {
 			// An alternative whose words the query negates stands for an excluded span: the strict pass negates it there,
 			// so the OR leaves it out instead of searching it.
-			if (array_diff(explode(' ', $standsFor), $words) !== []) {
+			if (array_diff(explode(' ', $standsFor), $folded) !== []) {
 				continue;
 			}
 			$sql .= ' || websearch_to_tsquery(' . self::CFG . ', ?)';
@@ -201,15 +205,20 @@ class CandidateQuery {
 		return [$sql, $params];
 	}
 
-	/** @return list<string> the distinct positive folded words of the query (the spans a `-` negates are left out), at most MAX_RELAX_TERMS */
+	/** @return list<string> the distinct positive lexemes the search configuration produces for the query (the spans a `-` negates are left out), in query order, at most MAX_RELAX_TERMS */
 	private function words(string $query): array {
-		$terms = array_values(array_unique(Glossary::positiveWords($query)));
-		return array_slice($terms, 0, self::MAX_RELAX_TERMS);
+		$text = Glossary::positiveText($query);
+		if ($text === '') {
+			return [];
+		}
+		$rows = $this->db->rows('SELECT u.lexeme FROM unnest(to_tsvector(' . self::CFG . ', ?)) AS u ORDER BY u.positions[1]', [$text]);
+		return array_slice(array_column($rows, 'lexeme'), 0, self::MAX_RELAX_TERMS);
 	}
 
 	/**
-	 * Which of these words are very common (in at least COMMON_SHARE of the chunks), by the planner's own statistics on the search
-	 * column. Without statistics (a fresh database) none is: everything then behaves as before.
+	 * Which of these lexemes are very common (in at least COMMON_SHARE of the chunks), by the planner's own statistics on the
+	 * search column, which hold the same lexemes the configuration stores. Without statistics (a fresh database) none is:
+	 * everything then behaves as before.
 	 *
 	 * @param list<string> $terms
 	 * @return list<string>
@@ -219,7 +228,7 @@ class CandidateQuery {
 			'SELECT t.term FROM unnest(?::text[]) AS t(term) WHERE EXISTS (
 				SELECT 1 FROM pg_stats s, unnest(s.most_common_elems::text::text[], s.most_common_elem_freqs) AS u(e, fr)
 				WHERE s.schemaname = \'aps_search\' AND s.tablename = \'chunk\' AND s.attname = \'tsv\' AND u.fr >= ?
-				  AND u.e IN (SELECT unnest(tsvector_to_array(to_tsvector(' . self::CFG . ', t.term)))))',
+				  AND u.e = t.term)',
 			[IndexDb::textArray($terms), self::COMMON_SHARE],
 		);
 		return array_column($common, 'term');

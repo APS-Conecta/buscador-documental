@@ -20,16 +20,24 @@ class CandidateQueryTest extends TestCase {
 	private array $stats = [];
 	/** @var list<string> the words the statistics table reports as common */
 	private array $common = [];
+	/** @var list<string> the lexemes the search configuration reads back for the query's positive text */
+	private array $lexemes = ['hemoglobina', 'glicosilada'];
+	/** @var list<string> the tsquery parameter of every keyword statement the search sends */
+	private array $tsquery = [];
 
 	/** An IndexDb that counts the pg_stats statements and scripts the rest of the keyword search: no Postgres runs. */
 	private function db(): IndexDb {
 		$db = $this->createMock(IndexDb::class);
-		$db->method('rows')->willReturnCallback(function (string $sql): array {
+		$db->method('rows')->willReturnCallback(function (string $sql, array $params = []): array {
 			if (str_contains($sql, 'pg_stats')) {
 				$this->stats[] = $sql;
 				return array_map(static fn (string $t): array => ['term' => $t], $this->common);
 			}
+			if (str_contains($sql, 'unnest(to_tsvector')) {
+				return array_map(static fn (string $t): array => ['lexeme' => $t], $this->lexemes);
+			}
 			if (str_contains($sql, 'WITH cand AS MATERIALIZED')) {
+				$this->tsquery[] = (string) $params[0];     // the statement's first bound value, its tsquery parameter
 				return [];                        // both fts() passes match nothing: the strict pass stays thin
 			}
 			return [['n' => 5000]];              // accessibleFiles(): a reader of many files, so the word-index plans apply
@@ -58,7 +66,14 @@ class CandidateQueryTest extends TestCase {
 	}
 
 	public function testAQueryWithNoWordsReadsNoWordStatistics(): void {
+		$this->lexemes = [];                    // the search configuration reads no lexeme from the query's text
 		(new CandidateQuery($this->db()))->exacta('***', [], "u:u", new Filters(), 50, true);
 		$this->assertSame([], $this->stats);
+	}
+
+	public function testTheRelaxedOrJoinsEachLexemeAsAQuotedTsqueryTerm(): void {
+		$this->lexemes = ['ley', 'x.com:8080/p', "d'artagnan"];
+		(new CandidateQuery($this->db()))->exacta('ley https://x.com:8080/p', [], "u:u", new Filters(), 50, true);
+		$this->assertSame(["'ley' | 'x.com:8080/p' | 'd''artagnan'"], $this->tsquery, 'a quoted term keeps the parser\'s own syntax inside the lexeme, an embedded quote doubled');
 	}
 }
