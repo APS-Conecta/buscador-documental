@@ -7,6 +7,15 @@ const SORTS = ['relevance', 'modified_desc', 'modified_asc', 'name_asc', 'name_d
 const TYPES = ['pdf', 'word', 'hoja', 'presentacion', 'texto', 'imagen']
 const WHEN = ['week', 'month', 'year', 'range']
 const DAY = /^\d{4}-\d{2}-\d{2}$/
+const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+/** A desde/hasta value kept only when it names a real calendar day, the rule the server's SearchRequest::day applies with checkdate(); anything else falls back to ''. */
+const day = (v) => {
+	if (!DAY.test(v ?? '')) return ''
+	const [y, m, d] = v.split('-').map(Number)
+	const leapFeb = m === 2 && y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)
+	return y >= 1 && m >= 1 && m <= 12 && d >= 1 && d <= MONTH_DAYS[m - 1] + (leapFeb ? 1 : 0) ? v : ''
+}
 
 /** URL query string to a state object; anything unknown or malformed falls back to the default, so a pasted link never breaks the page. */
 export function parseState(search) {
@@ -20,8 +29,8 @@ export function parseState(search) {
 	s.types = (p.get('tipo') ?? '').split(',').filter((t) => TYPES.includes(t))
 	s.when = WHEN.includes(p.get('fecha')) ? p.get('fecha') : ''
 	if (s.when === 'range') {
-		s.from = DAY.test(p.get('desde') ?? '') ? p.get('desde') : ''
-		s.to = DAY.test(p.get('hasta') ?? '') ? p.get('hasta') : ''
+		s.from = day(p.get('desde'))
+		s.to = day(p.get('hasta'))
 	}
 	const folder = Number(p.get('carpeta'))
 	s.folder = Number.isInteger(folder) && folder > 0 ? folder : null
