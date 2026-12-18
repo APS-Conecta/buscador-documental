@@ -243,6 +243,24 @@ class SearcherPgTest extends DbTestCase {
 		$this->assertSame('semantic_failed', $out['notice']['code']);
 	}
 
+	public function testCursorPagesKeepTheFallbackNoticeThroughTheStoredSnapshot(): void {
+		$this->boot();
+		for ($i = 1; $i <= 30; $i++) {
+			$this->doc($i, ['u:b'], "hemoglobina glicosilada número $i", [1, 0, 0], mtime: 1000 + $i);
+		}
+		$this->queryVector = null;
+		$s = $this->searcher();
+		$p1 = $s->search('b', $this->req(['mode' => 'significado', 'page_size' => 25]));
+		$this->assertSame('semantic_failed', $p1['notice']['code']);
+		$this->assertCount(25, $p1['hits']);
+		$this->assertSame(30, $p1['page']['total']);
+		$p2 = $this->searcher()->search('b', $this->req(['mode' => 'significado', 'cursor' => $p1['cursors']['next']]));
+		$this->assertCount(5, $p2['hits'], 'the cursor page lists the keyword fallback hits 26 to 30');
+		$this->assertSame($p1['notice'], $p2['notice'], 'the next page reads the notice code page 1 stored in the snapshot');
+		$last = $this->searcher()->search('b', $this->req(['mode' => 'significado', 'cursor' => $p1['cursors']['last']]));
+		$this->assertSame($p1['notice'], $last['notice']);
+	}
+
 	public function testSemanticModesNeedTheValidationFlagAndCoverage(): void {
 		$this->boot();
 		$this->doc(1, ['u:b'], 'hemoglobina glicosilada', [1, 0, 0]);

@@ -19,9 +19,9 @@ class SnapshotAndStatePgTest extends DbTestCase {
 
 	public function testASnapshotRoundTripsIdsInOrderForItsOwnerOnly(): void {
 		$s = new SnapshotStore($this->db());
-		$qid = $s->save('alice', [30, 10, 20], [301, 101, 201], false);
+		$qid = $s->save('alice', [30, 10, 20], [301, 101, 201], false, null);
 		$this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $qid);
-		$this->assertSame(['file_ids' => [30, 10, 20], 'chunk_ids' => [301, 101, 201], 'capped' => false], $s->load($qid, 'alice'));
+		$this->assertSame(['file_ids' => [30, 10, 20], 'chunk_ids' => [301, 101, 201], 'capped' => false, 'notice_code' => null], $s->load($qid, 'alice'));
 		$this->assertNull($s->load($qid, 'bob'), 'a snapshot belongs to the user who built it');
 		$this->assertNull($s->load('00000000-0000-4000-8000-000000000000', 'alice'));
 		$this->assertNull($s->load('not a uuid', 'alice'));
@@ -29,24 +29,32 @@ class SnapshotAndStatePgTest extends DbTestCase {
 
 	public function testASnapshotKeepsWhetherItsListIsIncomplete(): void {
 		$s = new SnapshotStore($this->db());
-		$this->assertTrue($s->load($s->save('alice', [1], [2], true), 'alice')['capped']);
-		$this->assertFalse($s->load($s->save('alice', [1], [2], false), 'alice')['capped']);
+		$this->assertTrue($s->load($s->save('alice', [1], [2], true, null), 'alice')['capped']);
+		$this->assertFalse($s->load($s->save('alice', [1], [2], false, null), 'alice')['capped']);
+	}
+
+	public function testASnapshotKeepsTheFallbackNoticeCodePageOneProduced(): void {
+		$s = new SnapshotStore($this->db());
+		$this->assertSame('semantic_failed', $s->load($s->save('alice', [1], [2], false, 'semantic_failed'), 'alice')['notice_code']);
+		$this->assertNull($s->load($s->save('alice', [1], [2], false, null), 'alice')['notice_code'], 'a search that did not fall back stores no code');
 	}
 
 	public function testTheSnapshotHoldsOnlyIdsAndAHashedUser(): void {
-		(new SnapshotStore($this->db()))->save('alice', [1], [2], false);
+		(new SnapshotStore($this->db()))->save('alice', [1], [2], false, 'semantic_failed');
 		$row = $this->app()->query('SELECT * FROM aps_search.search_snapshot')->fetch(\PDO::FETCH_ASSOC);
 		$this->assertStringNotContainsString('alice', json_encode($row));
-		$this->assertSame(['qid', 'uid_hash', 'created_at', 'file_ids', 'chunk_ids', 'ver', 'capped'], array_keys($row));
+		$this->assertStringNotContainsString('palabras', json_encode($row), 'the Spanish notice text is derived from the code, never stored');
+		$this->assertSame(['qid', 'uid_hash', 'created_at', 'file_ids', 'chunk_ids', 'ver', 'capped', 'notice_code'], array_keys($row));
+		$this->assertSame('semantic_failed', $row['notice_code']);
 	}
 
 	public function testAnExpiredSnapshotIsGoneAndOldOnesArePruned(): void {
 		$s = new SnapshotStore($this->db());
-		$qid = $s->save('alice', [1], [2], false);
+		$qid = $s->save('alice', [1], [2], false, null);
 		$this->app()->exec("UPDATE aps_search.search_snapshot SET created_at = now() - interval '11 minutes'");
 		$this->assertNull($s->load($qid, 'alice'));
 		$this->app()->exec("UPDATE aps_search.search_snapshot SET created_at = now() - interval '25 minutes'");
-		$s->save('alice', [3], [4], false);
+		$s->save('alice', [3], [4], false, null);
 		$this->assertSame(1, (int)$this->app()->query('SELECT count(*) FROM aps_search.search_snapshot')->fetchColumn(), 'saving prunes what is long dead');
 	}
 
@@ -54,9 +62,9 @@ class SnapshotAndStatePgTest extends DbTestCase {
 		$s = new SnapshotStore($this->db());
 		$ids = [];
 		for ($i = 0; $i < SnapshotStore::PER_USER + 5; $i++) {
-			$ids[] = $s->save('alice', [$i], [$i], false);
+			$ids[] = $s->save('alice', [$i], [$i], false, null);
 		}
-		$s->save('bob', [1], [1], false);
+		$s->save('bob', [1], [1], false, null);
 		$this->assertSame(SnapshotStore::PER_USER, (int)$this->app()->query("SELECT count(*) FROM aps_search.search_snapshot WHERE uid_hash = '" . \OCA\BuscadorDocumental\Search\Cursor::uidHash('alice') . "'")->fetchColumn());
 		$this->assertNull($s->load($ids[0], 'alice'), 'the oldest went');
 		$this->assertNotNull($s->load(end($ids), 'alice'), 'the newest stayed');
@@ -65,7 +73,7 @@ class SnapshotAndStatePgTest extends DbTestCase {
 
 	public function testAnEmptyListIsAValidSnapshot(): void {
 		$s = new SnapshotStore($this->db());
-		$this->assertSame(['file_ids' => [], 'chunk_ids' => [], 'capped' => false], $s->load($s->save('alice', [], [], false), 'alice'));
+		$this->assertSame(['file_ids' => [], 'chunk_ids' => [], 'capped' => false, 'notice_code' => null], $s->load($s->save('alice', [], [], false, null), 'alice'));
 	}
 
 	public function testSemanticSearchIsOffUntilProfileValidationAndCoverageAllowIt(): void {
