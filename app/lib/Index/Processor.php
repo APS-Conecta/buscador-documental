@@ -162,9 +162,10 @@ class Processor {
 	 * keeps the parent: scope rules, exclusion, shares and the folder filter are keyed by ids.
 	 *
 	 * Every indexed descendant is compared, not a sample: a folder moved back halfway through an expansion leaves files
-	 * whose ancestors carry the other chain, and no reconcile pass compares ancestors. The exclusion test is needed
-	 * because erase_files deletes file_meta: an excluded folder always reads as unindexed, and every write below it would
-	 * erase each child again. The chain stops below a storage root (FileFactsSource), so its parent is compared as NULL.
+	 * whose ancestors carry the other chain, and the nightly forward pass repairs them (it re-queues every eligible file
+	 * whose stored chain differs). The exclusion test is needed because erase_files deletes file_meta: an excluded folder
+	 * always reads as unindexed, and every write below it would erase each child again. The chain stops below a storage
+	 * root (FileFactsSource), so its parent is compared as NULL.
 	 * One aggregate over file_meta_ancestors_idx, not two EXISTS: those plan as a LIMIT 1 sequential scan, which reads
 	 * the whole table whenever nothing matches (an unchanged folder, a folder with nothing indexed).
 	 *

@@ -13,7 +13,7 @@ use OCP\IDBConnection;
  * Read-only and approximate by design: file_acl is a prefilter, the live recheck is the authority (ADR-0003).
  */
 class FileFactsSource {
-	private const MAX_DEPTH = 64;
+	public const MAX_DEPTH = 64;
 
 	public function __construct(private IDBConnection $db) {
 	}
