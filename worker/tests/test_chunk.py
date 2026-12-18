@@ -320,7 +320,7 @@ def test_a_suffix_glued_to_the_numeral_is_not_a_section_line(line):
                                   "Artículo transitorio"])
 def test_wrapped_body_lines_are_not_headings(line):
     out = chunk.split([f"Artículo 1.- Texto inicial.\n{line}"])
-    assert len(out) == 1 and line.split()[0] in out[0]["text"] and "›" not in (out[0]["heading"] or "").replace("Artículo 1", "")
+    assert len(out) == 1 and line in out[0]["text"] and "›" not in (out[0]["heading"] or "").replace("Artículo 1", "")
 
 
 def test_a_huge_single_table_cell_is_split_not_refused():
@@ -351,6 +351,13 @@ def test_transitory_article_labels_open_their_own_chunk(label, heading):
     out = chunk.split(["Artículo 5.- Texto del cinco.\n" + label + " Esta ley rige."])
     assert [c["heading"] for c in out] == ["Artículo 5", heading]
     assert "transitorio" not in out[0]["text"].lower()
+
+
+def test_a_transitory_article_under_a_section_keeps_the_section_breadcrumb():
+    page = "Disposiciones transitorias\nArtículo primero transitorio.- Esta ley rige.\nArtículo 6.- Otro."
+    out = chunk.split([page])
+    assert [c["heading"] for c in out] == ["Disposiciones transitorias › Artículo primero transitorio",
+                                           "Disposiciones transitorias › Artículo 6"]
 
 
 def test_a_bare_transitory_article_is_an_article_not_a_section():
