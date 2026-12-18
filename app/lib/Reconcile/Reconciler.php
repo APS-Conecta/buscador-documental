@@ -299,6 +299,8 @@ class Reconciler {
 			'outbox_pruned' => (new Outbox($this->db))->prune(),
 			'storage_backfilled' => $this->backfillStorage(),
 			'pseudonyms_forgotten' => $this->forgetVanishedUsers(),
+			// after the sweep: a pending purge whose token no pseudonym maps to can never be matched or run again
+			'purges_forgotten' => $this->db->execute('DELETE FROM aps_search.purge_pending p WHERE NOT EXISTS (SELECT 1 FROM aps_search.pseudonym n WHERE n.token = p.token)'),
 		];
 		$this->db->execute('DELETE FROM aps_search.reconcile_run WHERE finished_at IS NOT NULL AND run_id NOT IN (SELECT run_id FROM aps_search.reconcile_run ORDER BY run_id DESC LIMIT 30)');
 		return $out;

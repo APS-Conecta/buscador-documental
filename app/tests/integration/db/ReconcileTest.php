@@ -9,6 +9,7 @@ namespace OCA\BuscadorDocumental\Tests\integration\db;
 use OCA\BuscadorDocumental\Audit\AuditLog;
 use OCA\BuscadorDocumental\Audit\Pseudonyms;
 use OCA\BuscadorDocumental\Db\IndexDb;
+use OCA\BuscadorDocumental\Index\UserPurger;
 use OCA\BuscadorDocumental\Reconcile\Reconciler;
 use OCA\BuscadorDocumental\Scope\ScopeRules;
 
@@ -366,7 +367,7 @@ class ReconcileTest extends DbTestCase {
 	public function testEveryCounterIsPresentEvenWhenNothingHappened(): void {
 		[$r] = $this->reconciler([]);                    // no rules: nothing is eligible, no window ever runs a pass
 		$counts = $this->finish($r)['counts'];
-		foreach (['eligible', 'forward', 'reverse', 'acl_marked', 'tombstones_purged', 'audit_pruned', 'outbox_pruned'] as $key) {
+		foreach (['eligible', 'forward', 'reverse', 'acl_marked', 'tombstones_purged', 'audit_pruned', 'outbox_pruned', 'purges_forgotten'] as $key) {
 			$this->assertArrayHasKey($key, $counts, $key);
 			$this->assertSame(0, $counts[$key], $key);
 		}
@@ -451,6 +452,41 @@ class ReconcileTest extends DbTestCase {
 		$this->finish($r);
 		$left = array_column($db->rows('SELECT uid FROM aps_search.pseudonym ORDER BY uid'), 'uid');
 		$this->assertSame(['alice', 'system'], $left, 'the vanished ghost and occ are forgotten, also when the uid names a non-person actor');
+	}
+
+	/** The bookkeeping a user's deletion records while the user still exists, written by the same UserPurger the deletion event uses. */
+	private function recordPendingPurge(string $uid): void {
+		$conn = $this->connection($this->app());
+		$db = new IndexDb($conn);
+		(new UserPurger($db, $conn, new AuditLog($db, new Pseudonyms($db)), new Pseudonyms($db)))->recordPending($uid);
+	}
+
+	public function testPendingPurgesOfUsersWhoNoLongerExistAreForgotten(): void {
+		$users = $this->createMock(\OCP\IUserManager::class);
+		$users->method('userExists')->willReturnCallback(static fn (string $uid): bool => $uid === 'alice');
+		[$r, $db] = $this->reconciler(users: $users);
+		self::connect('postgres', 'dev', self::$dbName)->exec("INSERT INTO oc_storages VALUES (3, 'home::ghost')");
+		$this->recordPendingPurge('ghost');                // the deletion was recorded, then the process died before the purge ran
+		$this->finish($r);
+		$this->assertSame(0, (int)$db->rows("SELECT count(*) AS n FROM aps_search.pseudonym WHERE uid = 'ghost'")[0]['n'], 'the vanished-user sweep forgets the pseudonym');
+		$this->assertSame(0, (int)$db->rows('SELECT count(*) AS n FROM aps_search.purge_pending')[0]['n'], 'the pending purge is forgotten with it, not left forever');
+	}
+
+	public function testAPendingPurgeWhoseTokenMapsToNoPseudonymIsForgotten(): void {
+		[$r, $db] = $this->reconciler();
+		$db->execute("INSERT INTO aps_search.purge_pending (token, storage_numeric_id) VALUES ('occ', 9)");        // a bare uid, recorded before the tokens
+		$this->finish($r);
+		$this->assertSame(0, (int)$db->rows('SELECT count(*) AS n FROM aps_search.purge_pending')[0]['n'], 'a token no pseudonym maps to can never be matched again');
+	}
+
+	public function testThePendingPurgeOfAUserWhoStillExistsIsKept(): void {
+		$users = $this->createMock(\OCP\IUserManager::class);
+		$users->method('userExists')->willReturnCallback(static fn (string $uid): bool => in_array($uid, ['alice', 'occ'], true));
+		[$r, $db] = $this->reconciler(users: $users);
+		$this->recordPendingPurge('alice');                // the deletion can still be vetoed: the purge may yet run
+		$this->finish($r);
+		$this->assertSame(1, (int)$db->rows("SELECT count(*) AS n FROM aps_search.pseudonym WHERE uid = 'alice'")[0]['n']);
+		$this->assertSame(1, (int)$db->rows('SELECT count(*) AS n FROM aps_search.purge_pending')[0]['n'], 'a user who still exists keeps the row');
 	}
 
 	public function testOlderFileMetaRowsGetTheirStorageIdBackfilled(): void {
