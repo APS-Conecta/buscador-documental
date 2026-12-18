@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\BuscadorDocumental\Status;
 
 use OCA\BuscadorDocumental\Db\IndexDb;
+use OCA\BuscadorDocumental\Index\Outbox;
 use OCA\BuscadorDocumental\Scope\Settings;
 
 /** What `occ buscador:status` shows: counts, ages and reason codes. Never a name, a path or any text. */
@@ -28,7 +29,7 @@ class StatusReport {
 			count(*) FILTER (WHERE lease_until > clock_timestamp()) AS claimed FROM aps_search.job')[0];
 		$outbox = $this->db->rows('SELECT
 			count(*) FILTER (WHERE processed_at IS NULL) AS pending,
-			count(*) FILTER (WHERE processed_at IS NULL AND attempts >= 5) AS parked FROM aps_search.outbox')[0];
+			count(*) FILTER (WHERE ' . Outbox::PARKED . ') AS parked FROM aps_search.outbox')[0];
 		$backlog = $this->db->rows('SELECT extract(epoch FROM now() - min(acl_dirty_since)) AS s FROM aps_search.file_state WHERE acl_dirty')[0]['s'];
 		$last = $this->db->rows('SELECT finished_at, counts FROM aps_search.reconcile_run WHERE finished_at IS NOT NULL ORDER BY run_id DESC LIMIT 1');
 		return [
@@ -72,7 +73,7 @@ class StatusReport {
 		$closed = $w !== null && !$w['open_now'];
 		$r = $this->db->rows("SELECT
 			(SELECT count(*) FROM aps_search.job WHERE lane = 'text') AS text_jobs,
-			(SELECT count(*) FROM aps_search.outbox o WHERE o.processed_at IS NULL AND o.kind = 'file' AND o.attempts < 5
+			(SELECT count(*) FROM aps_search.outbox o WHERE o.processed_at IS NULL AND o.kind = 'file' AND o.attempts < " . Outbox::MAX_ATTEMPTS . "
 				AND NOT EXISTS (SELECT 1 FROM aps_search.file_state fs WHERE fs.file_id = o.file_id AND fs.text_state = 'indexed')) AS text_events,
 			(SELECT count(*) FROM aps_search.job WHERE lane = 'vec') AS vec_jobs,
 			(SELECT count(*) FROM aps_search.file_state WHERE text_state = 'indexed') AS indexed,

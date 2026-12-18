@@ -15,6 +15,7 @@ use OCA\BuscadorDocumental\Search\CandidateQuery;
 use OCA\BuscadorDocumental\Search\EmbedClient;
 use OCA\BuscadorDocumental\Search\ProbeFailed;
 use OCA\BuscadorDocumental\Search\VecBackfill;
+use OCA\BuscadorDocumental\Status\StatusReport;
 use OCP\Encryption\IManager;
 use OCP\IAppConfig;
 use OCP\IConfig;
@@ -151,6 +152,18 @@ class DoctorTest extends DbTestCase {
 		$outbox->touch(1, 'file');                                        // the file changes again after the outage
 		$outbox->done(array_column($outbox->claim(10), 'id'));           // the new event is evaluated successfully
 		$this->assertSame('ok', $this->statusOf('outbox'), 'the settled evaluation clears the parked row and the warning');
+	}
+
+	public function testARowOnItsFifthStillRunningAttemptIsNotReportedAsParked(): void {
+		$db = new IndexDb($this->connection($this->app()));
+		$this->app()->exec("INSERT INTO aps_search.outbox (file_id, kind, attempts, claimed_at) VALUES (1, 'file', 5, now())");
+		$this->assertSame(['pending' => 1, 'parked' => 0], (new StatusReport($db))->snapshot()['outbox'], 'the fifth attempt is still running');
+		$this->assertSame('ok', $this->statusOf('outbox'), 'nothing has failed for good while the attempt runs');
+		$this->app()->exec("UPDATE aps_search.outbox SET claimed_at = now() - interval '9 minutes'");
+		$this->assertSame('ok', $this->statusOf('outbox'), 'a claim just under the stale limit is still live');
+		$this->app()->exec("UPDATE aps_search.outbox SET claimed_at = now() - interval '10 minutes'");
+		$this->assertSame('warn', $this->statusOf('outbox'), 'a claim at the stale limit belongs to a dead run');
+		$this->assertSame(['pending' => 1, 'parked' => 1], (new StatusReport($db))->snapshot()['outbox'], 'the dead run leaves the row parked');
 	}
 
 	public function testReconciliationAgeCountsOnlyWhenThereAreScopeRules(): void {
