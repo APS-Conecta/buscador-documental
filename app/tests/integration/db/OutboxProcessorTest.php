@@ -19,6 +19,7 @@ use OCA\BuscadorDocumental\Scope\FileTree;
 use OCA\BuscadorDocumental\Scope\ScopePredicate;
 use OCA\BuscadorDocumental\Scope\ScopeRules;
 use OCA\BuscadorDocumental\Scope\Settings;
+use OCA\BuscadorDocumental\Status\StatusReport;
 use OCA\BuscadorDocumental\Tests\unit\Search\Doubles\TreeChecker;
 use OCP\SystemTag\ISystemTag;
 use OCP\SystemTag\ISystemTagManager;
@@ -574,6 +575,29 @@ class OutboxProcessorTest extends DbTestCase {
 		$this->assertSame(2, $this->rowCount('outbox', 13), 'a fresh row next to the parked one');
 		$runner = new OutboxRunner($db, $outbox, $p, $this->createMock(LoggerInterface::class));
 		$this->assertSame(['enqueued' => 1], $runner->runBatch(50), 'and it is processed');
+		$this->assertSame(0, (int)$db->rows('SELECT count(*) AS n FROM aps_search.outbox WHERE file_id = 13 AND processed_at IS NULL')[0]['n'], 'the parked row is settled with it: one evaluation covers every earlier event for the file');
+		$this->assertSame(['pending' => 0, 'parked' => 0], (new StatusReport($db))->snapshot()['outbox'], 'the pending and parked counts clear');
+	}
+
+	public function testDoneSettlesNoParkedRowOfAnotherKindOrAnotherFile(): void {
+		[$db, , , , $outbox] = $this->build();
+		$db->execute("INSERT INTO aps_search.outbox (file_id, kind, attempts, not_before) VALUES (13, 'acl', 5, now()), (17, 'file', 5, now()), (18, 'file', 4, now() + interval '16 minutes')");       // parked, and one waiting out its last backoff
+		$outbox->touch(13, 'file');                                       // a later event for the same file, another kind
+		$outbox->done(array_column($outbox->claim(10), 'id'));
+		$parked = array_map(static fn (array $r): string => (int)$r['file_id'] . ':' . $r['kind'],
+			$db->rows('SELECT file_id, kind FROM aps_search.outbox WHERE processed_at IS NULL ORDER BY file_id, kind'));
+		$this->assertSame(['13:acl', '17:file', '18:file'], $parked, 'only the parked rows of a settled (file, kind) are settled');
+		$this->assertSame(['pending' => 3, 'parked' => 2], (new StatusReport($db))->snapshot()['outbox'], 'the others stay parked or waiting, and counted');
+	}
+
+	/** @dataProvider handBacks */
+	public function testHandingARowBackSettlesNoParkedRowOfTheSameFile(string $method): void {
+		[$db, , , , $outbox] = $this->build();
+		$db->execute("INSERT INTO aps_search.outbox (file_id, kind, attempts) VALUES (13, 'file', 5)");       // parked long ago
+		$outbox->touch(13, 'file');
+		$outbox->{$method}(array_column($outbox->claim(10), 'id'));       // the later event's row is held or fails, not done
+		$parked = array_map('intval', array_column($db->rows('SELECT file_id FROM aps_search.outbox WHERE processed_at IS NULL AND attempts >= 5'), 'file_id'));
+		$this->assertSame([13], $parked, 'a parked row waits for a settled evaluation, not a handed-back one');
 	}
 
 	public function testATransientFailureCannotBurnAllAttemptsInOneRun(): void {
