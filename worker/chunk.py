@@ -13,7 +13,7 @@ import math
 import re
 import unicodedata
 
-CHUNKER_VER = "struct-3"
+CHUNKER_VER = "struct-4"
 MAX_CHUNKS = 2000
 MAX_CHARS = 20000
 TARGET = 350
@@ -22,8 +22,14 @@ OVERLAP_MAX = 52                 # about 15 % of TARGET
 MAX_HEADER_TOKENS = 60
 
 # Ordinal words and Latin suffixes shared by article and section labels.
-_ORDINALS = (r"primero|segundo|tercero|cuarto|quinto|sexto|séptimo|septimo"
-             r"|octavo|noveno|décimo|decimo|undécimo|undecimo|duodécimo|duodecimo")
+# Masculine ordinals 1-99: a unit (primero a noveno, undécimo, duodécimo), a ten (décimo a nonagésimo) alone or with
+# its unit glued or spaced (decimotercero, décimo tercero); a ten drops its final o before a vowel-initial unit
+# (decimoctavo), and each accented é is optional, so plain spellings match too.
+_ORDINAL_UNITS = (r"(?:primero|segundo|tercero|cuarto|quinto|sexto|s[eé]ptimo"
+                  r"|octavo|noveno|und[eé]cimo|duod[eé]cimo)")
+_ORDINAL_TENS = (r"(?:d[eé]cimo?|vig[eé]simo?|trig[eé]simo?|cuadrag[eé]simo?|quincuag[eé]simo?"
+                 r"|sexag[eé]simo?|septuag[eé]simo?|octog[eé]simo?|nonag[eé]simo?)")
+_ORDINALS = rf"(?:{_ORDINAL_TENS}(?:\s*{_ORDINAL_UNITS})?|{_ORDINAL_UNITS})"
 _SUFFIXES = r"bis|ter|quáter|quater|quinquies|sexies|septies|octies|nonies|decies"
 # A heading phrase ends the line, takes heading punctuation, or a capital follows: not "Capítulo 3 del presente...",
 # and not a wrapped cross-reference.
