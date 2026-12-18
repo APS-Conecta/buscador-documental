@@ -42,7 +42,7 @@ final class SqlScript {
 	/** @return list<string> the up steps in order */
 	public static function up(): array {
 		$all = [];
-		foreach (['000_preflight.sql', '001_schema.sql', '002_functions.sql', '003_roles.sql', '004_s3.sql', '005_s4.sql', '006_s5.sql', '007_s6.sql', '008_vec_index.sql', '009_give_up_guard.sql', '010_vec_failure.sql', '011_snapshot_capped.sql', '012_server_encrypted.sql', '013_low_disk.sql', '014_folded_stopwords.sql', '015_snapshot_notice.sql', '016_scope_rule_unique.sql'] as $f) {
+		foreach (['000_preflight.sql', '001_schema.sql', '002_functions.sql', '003_roles.sql', '004_s3.sql', '005_s4.sql', '006_s5.sql', '007_s6.sql', '008_vec_index.sql', '009_give_up_guard.sql', '010_vec_failure.sql', '011_snapshot_capped.sql', '012_server_encrypted.sql', '013_low_disk.sql', '014_folded_stopwords.sql', '015_snapshot_notice.sql', '016_scope_rule_unique.sql', '017_skip_purge.sql'] as $f) {
 			array_push($all, ...self::load($f));
 		}
 		return $all;
@@ -106,6 +106,11 @@ final class SqlScript {
 	/** @return list<string> what an instance at schema_ver 12 needs: the scope rule unique step alone (it is idempotent) */
 	public static function upgradeToV13(): array {
 		return self::load('016_scope_rule_unique.sql');
+	}
+
+	/** @return list<string> what an instance at schema_ver 13 needs: the skip purge step alone (it is idempotent) */
+	public static function upgradeToV14(): array {
+		return self::load('017_skip_purge.sql');
 	}
 
 	/**
