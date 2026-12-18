@@ -161,6 +161,22 @@ class S4VecFunctionsTest extends DbTestCase {
 		$this->assertSame(1, (int)$this->app()->query("SELECT count(*) FROM aps_search.job WHERE lane = 'vec' AND idem_key = '10:e2:1'")->fetchColumn());
 	}
 
+	public function testAPermanentTextSkipPurgesPagesChunksAndVectors(): void {
+		$this->generation(1);
+		$this->indexed(10, 2);
+		$w = $this->worker();
+		$c = $this->claimVec($w);
+		$this->writeVec($w, $c, $this->chunkIds(10), ['[1,0,0]', '[0,1,0]']);
+		$this->assertSame(2, (int)$this->app()->query('SELECT count(*) FROM aps_search.chunk_vec_1')->fetchColumn());
+		$this->readAgain(10, 'e2');                       // a password is added: the new version is claimed and skipped for good
+		$this->giveUpTextJob($this->claim($w, 'text-w'), 'encrypted');
+		$this->assertSame(0, (int)$this->app()->query('SELECT count(*) FROM aps_search.page WHERE file_id = 10')->fetchColumn());
+		$this->assertSame(0, (int)$this->app()->query('SELECT count(*) FROM aps_search.chunk WHERE file_id = 10')->fetchColumn());
+		$this->assertSame(0, (int)$this->app()->query('SELECT count(*) FROM aps_search.chunk_vec_1')->fetchColumn(), 'the vectors follow the purged chunks');
+		$st = $this->app()->query('SELECT text_state, skip_reason FROM aps_search.file_state WHERE file_id = 10')->fetch(\PDO::FETCH_ASSOC);
+		$this->assertSame(['text_state' => 'skipped', 'skip_reason' => 'encrypted'], $st);
+	}
+
 	public function testTheLanesHaveSeparateCapsSoEmbeddingCannotStarveOcr(): void {
 		$this->generation(1);
 		foreach ([10, 11, 12] as $id) {

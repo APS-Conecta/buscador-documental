@@ -34,7 +34,7 @@ class S5ClaimTest extends DbTestCase {
 	}
 
 	public function testSchemaIsCurrent(): void {
-		$this->assertSame(13, (int)$this->worker()->query('SELECT aps_search.schema_version()')->fetchColumn());
+		$this->assertSame(14, (int)$this->worker()->query('SELECT aps_search.schema_version()')->fetchColumn());
 	}
 
 	public function testWithoutSettingsNothingChanges(): void {

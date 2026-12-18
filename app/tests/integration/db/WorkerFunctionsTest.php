@@ -245,6 +245,64 @@ class WorkerFunctionsTest extends DbTestCase {
 		$this->assertStringContainsString('invalid reason', $this->failure(fn () => $w->exec("SELECT aps_search.fail_job(1, 1, 'server encrypted', false)")));
 	}
 
+	// ---- issue 85: a permanent text-lane skip takes the file's extracted text with it ----
+
+	public function testAPermanentTextSkipDeletesTheFilesPagesAndChunks(): void {
+		$this->seedFile(10);
+		$w = $this->worker();
+		$this->write($w, $this->claim($w));               // the file is indexed: page and chunk rows exist
+		$this->readAgain(10, 'e2');                       // a password is added: the new version is claimed and skipped for good
+		$this->giveUpTextJob($this->claim($w), 'encrypted');
+		$this->assertSame(['etag' => 'e2', 'text_state' => 'skipped', 'skip_reason' => 'encrypted'], $this->textState(10));
+		$this->assertSame(0, $this->rowCount('page', 10), 'the skip takes the pages with it');
+		$this->assertSame(0, $this->rowCount('chunk', 10), 'and the chunks');
+	}
+
+	public function testARetryableTextFailureUnderTheAttemptCapDeletesNothing(): void {
+		$this->seedFile(10);
+		$w = $this->worker();
+		$this->write($w, $this->claim($w));               // the file is indexed: page and chunk rows exist
+		$this->readAgain(10, 'e2');
+		$c = $this->claim($w);
+		$w->prepare('SELECT aps_search.fail_job(?, ?, ?, true)')->execute([$c['job_id'], $c['lease_epoch'], 'timeout']);
+		$this->assertSame(1, $this->rowCount('page', 10), 'a retryable failure keeps the indexed text');
+		$this->assertSame(1, $this->rowCount('chunk', 10));
+		$this->assertSame('pending', $this->textState(10)['text_state']);
+		$this->assertNull($this->claim($w), 'the job is backed off, not dropped');
+	}
+
+	public function testAVecLaneFailureDeletesNoTextRows(): void {
+		$this->seedFile(10);
+		$w = $this->worker();
+		$this->write($w, $this->claim($w));               // the file is indexed: page and chunk rows exist
+		$this->app()->exec("INSERT INTO aps_search.job (lane, file_id, idem_key, claimed_by, claimed_etag, lease_epoch, lease_until, gen) VALUES ('vec', 10, '10:e1:1', 'w1', 'e1', 1, now() + interval '5 minutes', 1)");
+		$jobId = (int)$this->app()->query("SELECT id FROM aps_search.job WHERE lane = 'vec'")->fetchColumn();
+		$w->prepare('SELECT aps_search.fail_job(?, 1, ?, false)')->execute([$jobId, 'embed_failed']);
+		$this->assertSame(1, $this->rowCount('page', 10), 'a vec-lane failure touches no text row');
+		$this->assertSame(1, $this->rowCount('chunk', 10));
+		$st = $this->app()->query('SELECT text_state, vec_state FROM aps_search.file_state WHERE file_id = 10')->fetch(\PDO::FETCH_ASSOC);
+		$this->assertSame(['text_state' => 'indexed', 'vec_state' => 'failed'], $st);
+	}
+
+	public function testASkipThatCannotPurgeRollsBackTheSkipToo(): void {
+		$this->seedFile(10);
+		$w = $this->worker();
+		$this->write($w, $this->claim($w));
+		$this->readAgain(10, 'e2');
+		$c = $this->claim($w);
+		$e = $this->app();
+		$e->beginTransaction();
+		$e->prepare('SELECT 1 FROM aps_search.page WHERE file_id = 10 FOR UPDATE')->execute();   // holds the row the purge must take
+		$w->exec("SET lock_timeout = '300ms'");
+		$giveUp = $w->prepare('SELECT aps_search.fail_job(?, ?, ?, false)');
+		$this->assertStringContainsString('lock timeout', $this->failure(fn () => $giveUp->execute([$c['job_id'], $c['lease_epoch'], 'encrypted'])));
+		$e->rollBack();
+		$w->exec("SET lock_timeout = '5s'");
+		$this->assertSame('pending', $this->textState(10)['text_state'], 'the skip and the purge are one transaction');
+		$this->assertSame(1, $this->rowCount('page', 10));
+		$this->assertSame(1, $this->rowCount('chunk', 10));
+	}
+
 	public function testAJobThatKeepsLosingItsLeaseIsSkippedInsteadOfReclaimedForever(): void {
 		$this->seedFile(10);
 		$w = $this->worker();

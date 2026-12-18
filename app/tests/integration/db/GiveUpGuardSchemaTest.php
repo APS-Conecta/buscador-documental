@@ -49,10 +49,6 @@ class GiveUpGuardSchemaTest extends DbTestCase {
 
 	/** @return list<string> */
 	private function definitions(PDO $db): array {
-		$s = $db->prepare('SELECT pg_get_functiondef(?::regprocedure)');
-		return array_map(static function (string $fn) use ($s): string {
-			$s->execute([$fn]);
-			return (string)$s->fetchColumn();
-		}, self::GUARDED);
+		return array_map(fn (string $fn): string => $this->functionDef($db, $fn), self::GUARDED);
 	}
 }
