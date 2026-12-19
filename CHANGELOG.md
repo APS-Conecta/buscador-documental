@@ -7,6 +7,12 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-19
+
+### Changed
+
+- Documentation (#201): `buscador/02-performance.md` says deep paging reads the next positions of the stored id-only snapshot through an opaque position cursor, with no `OFFSET` query, instead of keyset pagination on a sort key and `file_id`.
+
 ## [0.1.2] - 2026-12-19
 
 ### Fixed
