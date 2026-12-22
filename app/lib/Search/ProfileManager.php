@@ -81,6 +81,7 @@ class ProfileManager {
 		}
 		$this->settings->set('vec_coverage_' . $gen, '0.0000');
 		$this->audit->record(Actor::Occ, 'profile.set', null, ['gen' => $gen, 'profile' => $profile['id']]);
+		$parts = parse_url($url);
 		$host = strtolower(trim((string)$parts['host'], '[]'));
 		$loopback = in_array($host, ['localhost', '127.0.0.1', '::1'], true);
 		$sameNetworkName = !str_contains($host, '.') && !str_contains($host, ':');       // a service name such as `ollama`
