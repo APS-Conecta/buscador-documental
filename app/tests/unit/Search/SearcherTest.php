@@ -46,6 +46,8 @@ class SearcherTest extends TestCase {
 	private int $embeds = 0;
 	private int $accessible = 50;
 	private bool $ann = true;
+	/** the source file's chunk-vector centroid, null when it has no vectors */
+	private ?array $centroid = [1.0, 0.0, 0.0];
 	/** @var array<int, list<Node>|\Throwable> */
 	private array $nodes = [];
 	/** @var array<string, list<string>> object id => tag ids (tag 3 is rag-excluded) */
@@ -107,6 +109,10 @@ class SearcherTest extends TestCase {
 			return array_slice($this->vectorRows, 0, $limit);
 		});
 		$cand->method('accessibleFiles')->willReturnCallback(fn () => $this->accessible);
+		$cand->method('centroid')->willReturnCallback(function (int $fileId, int $gen): ?array {
+			$this->seen[] = ['centroid', [$fileId, $gen]];
+			return $this->centroid;
+		});
 		$cand->method('hasAnnIndex')->willReturnCallback(fn () => $this->ann);
 
 		$state = $this->createMock(VectorState::class);
@@ -610,5 +616,45 @@ class SearcherTest extends TestCase {
 		$this->assertSame([['mode' => 'exacta', 'enabled' => true, 'reason' => null], ['mode' => 'significado', 'enabled' => false, 'reason' => 'not_validated'], ['mode' => 'mixta', 'enabled' => false, 'reason' => 'not_validated']], $modes);
 		$this->semantic = true;
 		$this->assertTrue($this->searcher()->modes()[1]['enabled']);
+	}
+
+	/** @param list<array{int, float}> $neighbors file id and distance, best first */
+	private function neighbors(array $neighbors): void {
+		$this->vectorRows = array_map(static fn (array $n): array => ['file_id' => $n[0], 'chunk_id' => $n[0] * 10, 'd' => $n[1]], $neighbors);
+	}
+
+	public function testSimilarReturnsUpToFiveReadableNeighborsWithoutTheSourceOrTheEmbeddingBackend(): void {
+		$this->rankedList(range(1, 9));
+		$this->neighbors([[1, 0.0], [2, 0.05], [3, 0.1], [4, 0.15], [5, 0.2], [6, 0.25], [7, 0.3]]);
+		$hits = $this->searcher()->similar('b', 1);
+		$this->assertSame([2, 3, 4, 5, 6], array_column($hits, 'file_id'));
+		$this->assertSame(0, $this->embeds);
+		$this->assertContains(['centroid', [1, 1]], $this->seen);
+	}
+
+	public function testSimilarOfAnUnreadableFileIsNullAndTouchesNoVectors(): void {
+		$this->rankedList([1, 2], [1]);
+		$this->neighbors([[2, 0.1]]);
+		$this->assertNull($this->searcher()->similar('b', 1));
+		$this->assertSame([], $this->seen);
+	}
+
+	public function testSimilarNeverListsANeighborTheCallerCannotRead(): void {
+		$this->rankedList([1, 2, 3], [2]);
+		$this->neighbors([[2, 0.05], [3, 0.1]]);
+		$this->assertSame([3], array_column($this->searcher()->similar('b', 1), 'file_id'));
+	}
+
+	public function testSimilarKeepsTheDistanceCeilingAndDropsWhatIsFarther(): void {
+		$this->rankedList([1, 2, 3]);
+		$this->neighbors([[2, Searcher::VECTOR_CEILING], [3, Searcher::VECTOR_CEILING + 0.01]]);
+		$this->assertSame([2], array_column($this->searcher()->similar('b', 1), 'file_id'));
+	}
+
+	public function testSimilarOfAFileWithoutVectorsIsEmpty(): void {
+		$this->rankedList([1, 2]);
+		$this->centroid = null;
+		$this->neighbors([[2, 0.1]]);
+		$this->assertSame([], $this->searcher()->similar('b', 1));
 	}
 }

@@ -188,6 +188,20 @@ for (const [width, height] of [[1280, 800], [1440, 900], [1600, 900]]) {
 	})
 }
 
+test('Buscar similares on a result card lists the neighbors as links', async () => {
+	const page = a.page
+	const tag = `${Date.now()}`
+	const hits = [1, 2].map((n) => ({ file_id: 900000 + n, title: `similar-${tag}-${n}.pdf`, path: `/ui/similar-${tag}-${n}.pdf` }))
+	await page.route('**/file/*/similar', (route) => route.fulfill({ json: { status: 'ok', hits } }))
+	await search(page, WORD)
+	const answered = page.waitForResponse((r) => r.url().includes('/similar'))
+	await page.locator('li.bd-card').first().getByRole('button', { name: 'Buscar similares' }).click()
+	await answered
+	const list = page.locator('li.bd-card').first().getByRole('list', { name: 'Documentos similares' })
+	await expect(list.getByRole('link')).toHaveText(hits.map((h) => h.title))
+	await page.unroute('**/file/*/similar')
+})
+
 test('reduced motion stops the loading animation', async () => {
 	const page = a.page
 	await page.emulateMedia({ reducedMotion: 'reduce' })

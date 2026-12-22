@@ -11,12 +11,14 @@
 		<NcButton variant="tertiary" :href="url">
 			{{ label }}
 		</NcButton>
+		<SimilarDocs :file-id="hit.file_id" />
 	</li>
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import SimilarDocs from './SimilarDocs.vue'
 import Snippet from './Snippet.vue'
 import { formatDate } from '../lib/format.js'
 import { fileUrl, openLabel } from '../lib/links.js'

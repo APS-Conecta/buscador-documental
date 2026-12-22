@@ -54,6 +54,13 @@ class SearchController extends Controller {
 		return $this->json(['modes' => $this->searcher->modes()], Http::STATUS_OK);
 	}
 
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 60, period: 60)]
+	public function similar(int $id): JSONResponse {
+		$hits = $this->searcher->similar((string)$this->session->getUser()?->getUID(), $id);
+		return $hits === null ? $this->json(['status' => 'not_found'], Http::STATUS_NOT_FOUND) : $this->json(['status' => 'ok', 'hits' => $hits], Http::STATUS_OK);
+	}
+
 	/** @param array<string, mixed> $data */
 	private function json(array $data, int $status): JSONResponse {
 		$response = new JSONResponse($data, $status);
