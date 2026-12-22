@@ -125,6 +125,17 @@ class HybridPgTest extends DbTestCase {
 		$this->assertSame($best, (int)$rows[1]['chunk_id'], 'the closer of the two chunks of file 2');
 	}
 
+	public function testCentroidIsTheMeanOfAFilesChunkVectorsAndNullWithoutVectors(): void {
+		$this->generation();
+		$this->doc(1, ['u:b'], 'uno', [1, 0, 0], chunk: 0);
+		$this->doc(1, ['u:b'], 'dos', [0, 1, 0], chunk: 1);
+		$this->doc(2, ['u:b'], 'sin vectores');
+		$q = $this->query();
+		$this->assertEqualsWithDelta([0.5, 0.5, 0.0], $q->centroid(1, 1), 0.001);
+		$this->assertNull($q->centroid(2, 1));
+		$this->assertNull($q->centroid(99, 1));
+	}
+
 	public function testThePrefilterApplies(): void {
 		$this->generation();
 		$this->doc(1, ['u:other'], 'ajeno', [1, 0, 0]);

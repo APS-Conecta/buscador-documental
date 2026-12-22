@@ -102,6 +102,17 @@ class CandidateQuery {
 		});
 	}
 
+	/**
+	 * The mean of a file's chunk vectors on generation $gen, averaged by the database (cosine distance ignores its length).
+	 *
+	 * @return list<float>|null null when the file has no vectors on that generation
+	 */
+	public function centroid(int $fileId, int $gen): ?array {
+		$this->dimOf($gen);
+		$rows = $this->db->rows("SELECT AVG(vec)::text AS c FROM aps_search.chunk_vec_$gen WHERE file_id = ?", [$fileId]);
+		return ($rows[0]['c'] ?? null) === null ? null : array_map('floatval', json_decode((string)$rows[0]['c'], true));
+	}
+
 	/** Files the user could match at all, counted up to $cap + 1 (the exact-scan switch needs "fewer than N", not N). */
 	public function accessibleFiles(string $principalSet, Filters $filters, int $cap): int {
 		[$fsql, $fparams] = $filters->sql();                    // the chunk-level filter is left out: this is only a cheap count

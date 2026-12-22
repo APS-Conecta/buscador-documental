@@ -15,7 +15,7 @@ use OCP\IUserSession;
 use PHPUnit\Framework\TestCase;
 
 class SearchControllerTest extends TestCase {
-	private function controller(array $params, array $result, ?string $uid = 'bea', ?SearchRequest &$seen = null): SearchController {
+	private function controller(array $params, array $result, ?string $uid = 'bea', ?SearchRequest &$seen = null, ?array $similar = []): SearchController {
 		$request = $this->createMock(IRequest::class);
 		$request->method('getParams')->willReturn($params);
 		$searcher = $this->createMock(Searcher::class);
@@ -23,6 +23,7 @@ class SearchControllerTest extends TestCase {
 			$seen = $r;
 			return $result + ['uid' => $u];
 		});
+		$searcher->method('similar')->willReturn($similar);
 		$searcher->method('modes')->willReturn([['mode' => 'exacta', 'enabled' => true, 'reason' => null]]);
 		$session = $this->createMock(IUserSession::class);
 		$user = $uid === null ? null : $this->createMock(IUser::class);
@@ -79,5 +80,17 @@ class SearchControllerTest extends TestCase {
 		$attrs = (new \ReflectionMethod(SearchController::class, 'search'))->getAttributes(\OCP\AppFramework\Http\Attribute\UserRateLimit::class);
 		$this->assertCount(1, $attrs);
 		$this->assertLessThanOrEqual(120, $attrs[0]->getArguments()['limit']);
+	}
+
+	public function testSimilarListsTheNeighborsAsTheSessionUser(): void {
+		$r = $this->controller([], [], 'bea', similar: [['file_id' => 2, 'title' => 'b.pdf']])->similar(1);
+		$this->assertSame(200, $r->getStatus());
+		$this->assertSame(['status' => 'ok', 'hits' => [['file_id' => 2, 'title' => 'b.pdf']]], $r->getData());
+	}
+
+	public function testSimilarOfAFileTheUserCannotReadIs404WithNoHits(): void {
+		$r = $this->controller([], [], 'bea', similar: null)->similar(1);
+		$this->assertSame(404, $r->getStatus());
+		$this->assertSame(['status' => 'not_found'], $r->getData());
 	}
 }

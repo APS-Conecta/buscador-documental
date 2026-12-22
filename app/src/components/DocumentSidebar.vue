@@ -19,6 +19,7 @@
 					Volver a leer este documento
 				</NcButton>
 			</div>
+			<SimilarDocs :key="hit.file_id" :file-id="hit.file_id" />
 			<p v-if="message" role="status" class="bd-side__msg">
 				{{ message }}
 			</p>
@@ -31,6 +32,7 @@ import { computed, ref, watch } from 'vue'
 import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import SimilarDocs from './SimilarDocs.vue'
 import Snippet from './Snippet.vue'
 import { api } from '../api.js'
 import { formatDate } from '../lib/format.js'
