@@ -128,7 +128,7 @@ DBX sh -c 'rm -rf /tmp/fail-bin /tmp/fail-sha-bin /tmp/junk-sha-bin /tmp/z.bak* 
 	printf "#!/bin/sh\ntouch /tmp/psql.called\nexec %s \"\$@\"\n" "$(command -v psql)" > /tmp/fail-bin/psql
 	cp /tmp/fail-bin/psql /tmp/fail-sha-bin/psql; printf "#!/bin/sh\nexit 1\n" > /tmp/fail-sha-bin/sha256sum
 	printf "#!/bin/sh\nif [ \"\$*\" = \"dgst -sha256 -r\" ]; then n=\$(cat /tmp/fail.count 2>/dev/null || echo 0); echo \$((n + 1)) > /tmp/fail.count; [ \$((n + 1)) -lt 2 ] || exit 1; fi\nexec %s \"\$@\"\n" "$(command -v openssl)" > /tmp/fail-bin/openssl
-	cp /tmp/fail-bin/psql /tmp/junk-sha-bin/psql; printf "#!/bin/sh\necho 'not-a-digest  -'\n" > /tmp/junk-sha-bin/sha256sum
+	cp /tmp/fail-bin/psql /tmp/junk-sha-bin/psql; printf "#!/bin/sh\necho not-a-digest  -\n" > /tmp/junk-sha-bin/sha256sum
 	chmod 755 /tmp/fail-bin/* /tmp/fail-sha-bin/* /tmp/junk-sha-bin/*'
 REFUSED() { # $1 expected message, $2 what was refused, $3 optional wrapper directory put first on PATH
 	DBX rm -f /tmp/psql.called /tmp/fail.count
