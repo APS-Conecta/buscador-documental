@@ -473,3 +473,21 @@ def test_the_loop_resumes_claiming_once_space_returns(monkeypatch):
         main.main()
     assert claimed == [1]
     assert notes(conn) == [("low_disk",), (None,)]
+
+
+def test_heartbeat_is_stopped_before_the_result_is_written(monkeypatch):
+    stopped = []
+    class H:
+        lost = False
+        def __init__(self, *a): self.stop = type("E", (), {"set": lambda s: stopped.append(True)})()
+        def start(self): pass
+    monkeypatch.setattr(main, "Heartbeat", H)
+    monkeypatch.setattr(main, "parse", lambda *a: {"status": "ok", "pages": ["texto"]})
+    seen = []
+    class Conn(FakeConn):
+        def execute(self, sql, params=()):
+            if "write_result" in sql:
+                seen.append(list(stopped))
+            return super().execute(sql, params)
+    assert run(Conn(), FakeApi()) == "indexed"
+    assert seen == [[True]]

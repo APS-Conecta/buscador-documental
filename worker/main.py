@@ -54,11 +54,16 @@ def check_schema(conn):
         sys.exit(f"index schema version {found} is not supported by this worker (expected {SUPPORTED_SCHEMA})")
 
 
+def read_secret(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read().strip()
+
+
 def env_or_file(name):
     """NAME, or the contents of the file named by NAME_FILE (a secret mounted as a file stays out of `docker inspect`)."""
     path = os.environ.get(name + "_FILE")
     if path:
-        return open(path, encoding="utf-8").read().strip()
+        return read_secret(path)
     return env(name)
 
 
@@ -77,12 +82,16 @@ class Heartbeat(threading.Thread):
         self.lost = False
 
     def run(self):
+        if self.stop.wait(LEASE_SECONDS / 3):      # a job that ends within one interval never opens a connection
+            return
         try:
             with psycopg.connect(self.dsn, autocommit=True) as c:
-                while not self.stop.wait(LEASE_SECONDS / 3):
+                while True:
                     ok = c.execute("SELECT aps_search.heartbeat(%s, %s, %s)", (self.job_id, self.epoch, LEASE_SECONDS)).fetchone()[0]
                     if not ok:
                         self.lost = True
+                        return
+                    if self.stop.wait(LEASE_SECONDS / 3):
                         return
         except psycopg.Error:
             self.lost = True               # cannot extend the lease: stop trusting it
@@ -204,6 +213,7 @@ def process(conn, api, dsn, job_id, epoch, file_id):
         sources = answer.get("source") or ["ocr"] * len(pages)
         page_rows = [{"page_no": i, "text": t, "ocr_conf": confs[i - 1], "source": sources[i - 1]}
                      for i, t in enumerate(pages, start=1)]
+        hb.stop.set()
         conn.execute("SELECT aps_search.write_result(%s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s)",
                      (job_id, epoch, meta["etag"], content_hash, json.dumps(page_rows), json.dumps(chunks),
                       answer.get("ocr_ver", "unknown"), chunk.CHUNKER_VER))
@@ -339,7 +349,7 @@ def main():
     embedder = None
     if os.environ.get("BD_EMBED_URL"):                  # no endpoint, no vector lane: a keyword-only install still works
         token_file = os.environ.get("BD_EMBED_TOKEN_FILE")
-        token = open(token_file).read().strip() if token_file else None
+        token = read_secret(token_file) if token_file else None
         embedder = embed.Embedder(os.environ["BD_EMBED_URL"], token=token, batch=EMBED_BATCH)
     with psycopg.connect(dsn, autocommit=True) as conn:
         check_schema(conn)
