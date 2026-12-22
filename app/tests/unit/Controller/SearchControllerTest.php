@@ -82,6 +82,12 @@ class SearchControllerTest extends TestCase {
 		$this->assertLessThanOrEqual(120, $attrs[0]->getArguments()['limit']);
 	}
 
+	public function testSimilarIsRateLimitedPerUser(): void {
+		$attrs = (new \ReflectionMethod(SearchController::class, 'similar'))->getAttributes(\OCP\AppFramework\Http\Attribute\UserRateLimit::class);
+		$this->assertCount(1, $attrs);
+		$this->assertLessThanOrEqual(120, $attrs[0]->getArguments()['limit']);
+	}
+
 	public function testSimilarListsTheNeighborsAsTheSessionUser(): void {
 		$r = $this->controller([], [], 'bea', similar: [['file_id' => 2, 'title' => 'b.pdf']])->similar(1);
 		$this->assertSame(200, $r->getStatus());
