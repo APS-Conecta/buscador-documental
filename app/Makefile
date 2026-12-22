@@ -9,7 +9,7 @@ NET := bd-s1_default
 DOCKER := docker run --rm -v "$(CURDIR)":/app -w /app $(IMG)
 DOCKER_NET := docker run --rm --network $(NET) -v "$(CURDIR)":/app -w /app -e BD_PG_HOST=db $(IMG)
 
-.PHONY: instance-reset-schema test-e2e-rbac test-e2e-logs bench-reconcile test-e2e-reconcile test-e2e-erasure test-e2e-events test-e2e-scope test-e2e-groupfolder test-e2e-formats test-e2e-one test-e2e-ui test-e2e-failures test-contract test-search test-canary build-test-image deps test-unit test-db up down clean instance-migrate release test-e2e-install node-image npm-install build-js test-js
+.PHONY: test-412-chain instance-reset-schema test-e2e-rbac test-e2e-logs bench-reconcile test-e2e-reconcile test-e2e-erasure test-e2e-events test-e2e-scope test-e2e-groupfolder test-e2e-formats test-e2e-one test-e2e-ui test-e2e-failures test-contract test-search test-canary build-test-image deps test-unit test-db up down clean instance-migrate release test-e2e-install node-image npm-install build-js test-js
 
 build-test-image:
 	docker build -q -f Dockerfile.test -t $(IMG) . >/dev/null
@@ -165,3 +165,7 @@ test-e2e-install: release
 
 test-e2e-failures:
 	bash tests/e2e/failures.sh
+
+# Worker content channel through the production serving chain (proxy, httpd, php-fpm); red while the 412 reproduces.
+test-412-chain:
+	bash $(ROOT)/spikes/chain-412/run.sh
