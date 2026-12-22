@@ -20,9 +20,7 @@ import subprocess
 import tempfile
 from functools import lru_cache
 
-import ocr
-from ocr import LANGS, OcrFailed, OcrTimeout
-
+LANGS = os.environ.get("BD_OCR_LANGS", "spa+eng")
 POLICY = "perpage-4"
 ROTATE_THRESHOLD = "2.0"       # ocrmypdf default 14 ignores sparse pages (OSD confidence ~4.5 on a four-line page)
 PAGE_TIMEOUT = int(os.environ.get("BD_PAGE_TIMEOUT", "300"))
@@ -92,6 +90,23 @@ RASTER_ARGS = ("-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dFirstPage=1", "-dLast
 TSV_ARGS = ("-l", LANGS, "tsv")
 
 
+class OcrFailed(Exception):
+    pass
+
+
+class OcrTimeout(Exception):
+    pass
+
+
+@lru_cache(maxsize=1)
+def _tool_versions() -> str:
+    """ocrmypdf and tesseract versions with the languages, recorded in every result's ocr_ver."""
+    def first(cmd):
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        return (r.stdout or r.stderr).strip().splitlines()[0] if (r.stdout or r.stderr) else "unknown"
+    return f"ocrmypdf {first(['ocrmypdf', '--version'])}; {first(['tesseract', '--version'])}; langs={LANGS}"
+
+
 @lru_cache(maxsize=1)
 def version() -> str:
     """Tool versions plus the policy name and a digest of the policy's settings, so any threshold or flag change
@@ -99,7 +114,7 @@ def version() -> str:
     not policy: they stay out, so deployments with different limits share one ocr_ver."""
     settings = (MIN_CHARS, MAX_BAD_SHARE, MIN_LETTER_SHARE, MIN_ALNUM_SHARE, SCAN_PIXELS, STOPWORD_CHECK_FROM,
                 sorted(STOPWORDS), _ocr_args(), _ocr_args(image=True), RASTER_ARGS, TSV_ARGS)
-    return f"{ocr.version()}; policy={POLICY}; flags={hashlib.sha256(repr(settings).encode()).hexdigest()}"
+    return f"{_tool_versions()}; policy={POLICY}; flags={hashlib.sha256(repr(settings).encode()).hexdigest()}"
 
 
 SKIP_MARKER = "[OCR skipped"

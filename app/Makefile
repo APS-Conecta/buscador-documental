@@ -30,7 +30,7 @@ up:
 test-db: deps up
 	$(DOCKER_NET) vendor/bin/phpunit --configuration phpunit.db.xml --testdox
 
-# Retrieve against the real schema (Nextcloud's node layer is scripted); same scratch-database approach as test-db.
+# Search against the real schema (Nextcloud's node layer is scripted); same scratch-database approach as test-db.
 test-search: deps up
 	$(DOCKER_NET) vendor/bin/phpunit --configuration phpunit.search.xml --testdox
 

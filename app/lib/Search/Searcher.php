@@ -21,7 +21,7 @@ use Throwable;
  * to keyword search with a notice and never turn a model outage into an empty list.
  *
  * Result: status ok|too_many|unavailable|invalid_cursor|cursor_expired, message, notice (null or code + Spanish message),
- * hits (same shape as Retrieve), page (from, to, total, capped, size), cursors (first, prev, next, last; null when none).
+ * hits (file_id, title, and when download is allowed heading, page_no, snippet), page (from, to, total, capped, size), cursors (first, prev, next, last; null when none).
  *
  * The vector leg reaches the fusion only within a calibrated distance ceiling and band; queries with precision operators
  * (a quoted phrase, a negated term) run the keyword leg alone in hybrid search.

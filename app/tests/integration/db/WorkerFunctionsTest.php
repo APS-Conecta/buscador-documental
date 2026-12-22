@@ -6,8 +6,6 @@ declare(strict_types=1);
 
 namespace OCA\BuscadorDocumental\Tests\integration\db;
 
-use OCA\BuscadorDocumental\Db\IndexDb;
-use OCA\BuscadorDocumental\Index\IndexEraser;
 
 /** A-SEC-4 part 2 and A-SEC-3 (H1/H2): claim, write, zombie workers, erase races. */
 class WorkerFunctionsTest extends DbTestCase {
@@ -380,12 +378,16 @@ class WorkerFunctionsTest extends DbTestCase {
 
 	// ---- H1: erase vs. an in-flight worker ----
 
+	private function eraseFile(int $fileId): void {
+		$this->app()->exec("SELECT aps_search.erase_file($fileId, 'excluded')");
+	}
+
 	public function testClaimEraseThenWriteResultLeavesNoRows(): void {
 		$this->seedFile(10);
 		$this->app()->exec("INSERT INTO aps_search.file_acl (file_id, principals) VALUES (10, '{\"u:a\"}')");
 		$w = $this->worker();
 		$c = $this->claim($w);
-		(new IndexEraser(new IndexDb($this->connection($this->app()))))->erase(10, 'excluded');
+		$this->eraseFile(10);
 		$this->assertStringContainsString('stale_lease', $this->failure(fn () => $this->write($w, $c)));
 		foreach (['page', 'chunk', 'file_acl', 'file_meta', 'job'] as $t) {
 			$this->assertSame(0, $this->rowCount($t, 10), $t);
@@ -399,7 +401,7 @@ class WorkerFunctionsTest extends DbTestCase {
 		$w = $this->worker();
 		$this->write($w, $this->claim($w));
 		$this->assertSame(1, $this->rowCount('chunk', 10));
-		(new IndexEraser(new IndexDb($this->connection($this->app()))))->erase(10, 'excluded');
+		$this->eraseFile(10);
 		$this->assertSame(0, $this->rowCount('page', 10));
 		$this->assertSame(0, $this->rowCount('chunk', 10));
 		// A stray job for a skipped file is dropped by claim_job, not served.
