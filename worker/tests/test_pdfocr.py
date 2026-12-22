@@ -204,10 +204,8 @@ def test_a_layer_that_miscounts_the_pages_is_corrupt_before_any_ocr(tmp_path, mo
         pdfocr.run(fx.pdf_text(tmp_path / "m.pdf", pages=3), layer=layer)
 
 
-def test_ocr_writes_no_file_and_rasterises_to_stdout(tmp_path, monkeypatch, scratch):
-    """Every page is rasterised in memory (pdftoppm with no output root writes to stdout) and read through tesseract's stdin: nothing lands
-    in the temp root or beside the source."""
-    import subprocess
+def tool_calls(monkeypatch):
+    """Records every command pdfocr hands to subprocess.run, still running it."""
     real, cmds = subprocess.run, []
 
     def spy(cmd, *a, **k):
@@ -215,6 +213,13 @@ def test_ocr_writes_no_file_and_rasterises_to_stdout(tmp_path, monkeypatch, scra
         return real(cmd, *a, **k)
 
     monkeypatch.setattr(pdfocr.subprocess, "run", spy)
+    return cmds
+
+
+def test_ocr_writes_no_file_and_rasterises_to_stdout(tmp_path, monkeypatch, scratch):
+    """Every page is rasterised in memory (pdftoppm with no output root writes to stdout) and read through tesseract's stdin: nothing lands
+    in the temp root or beside the source."""
+    cmds = tool_calls(monkeypatch)
     path = fx.scan_pdf(tmp_path / "s.pdf")
     before = sorted(os.listdir(tmp_path))
     out = pdfocr.run(path)
@@ -225,14 +230,7 @@ def test_ocr_writes_no_file_and_rasterises_to_stdout(tmp_path, monkeypatch, scra
 
 
 def test_a_scan_is_rasterised_and_read_once_per_page_with_inversion_off(tmp_path, monkeypatch):
-    import subprocess
-    real, cmds = subprocess.run, []
-
-    def spy(cmd, *a, **k):
-        cmds.append(cmd)
-        return real(cmd, *a, **k)
-
-    monkeypatch.setattr(pdfocr.subprocess, "run", spy)
+    cmds = tool_calls(monkeypatch)
     pdfocr.run(fx.merge_pdfs(tmp_path / "m.pdf", [fx.scan_pdf(tmp_path / "a.pdf"), fx.scan_pdf(tmp_path / "b.pdf")]))
     assert [c[0] for c in cmds] == ["pdftoppm", "tesseract", "pdftoppm", "tesseract"]
     assert all("tessedit_do_invert=0" in c for c in cmds if c[0] == "tesseract")
@@ -399,3 +397,12 @@ def test_a_small_logo_does_not_turn_a_born_digital_page_into_a_scan(tmp_path, mo
     monkeypatch.setattr(pdfocr, "ocr_page", lambda *a, **k: pytest.fail("a logo is not a scan"))
     out = pdfocr.run(fx.native_with_logo(tmp_path / "l.pdf"))
     assert out["source"] == ["layer"] and "derivada" in out["pages"][0]
+
+
+def test_an_unreadable_image_fails_without_its_bytes_in_the_message(tmp_path):
+    path = tmp_path / "bad.png"
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"SECRETJUNK" * 50)
+    with pytest.raises(pdfocr.OcrFailed) as e:
+        pdfocr.run(str(path))
+    assert "image not readable" in str(e.value)
+    assert "SECRETJUNK" not in str(e.value)
