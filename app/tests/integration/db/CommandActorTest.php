@@ -9,11 +9,15 @@ namespace OCA\BuscadorDocumental\Tests\integration\db;
 use OCA\BuscadorDocumental\Audit\AuditLog;
 use OCA\BuscadorDocumental\Audit\Pseudonyms;
 use OCA\BuscadorDocumental\Command\Pause;
+use OCA\BuscadorDocumental\Command\Resume;
 use OCA\BuscadorDocumental\Command\ScopeAdd;
 use OCA\BuscadorDocumental\Db\IndexDb;
 use OCA\BuscadorDocumental\Scope\FileTree;
 use OCA\BuscadorDocumental\Scope\ScopeRules;
 use OCA\BuscadorDocumental\Scope\Settings;
+use OCA\BuscadorDocumental\Search\Recheck;
+use OCA\BuscadorDocumental\Status\Reindexer;
+use OCA\BuscadorDocumental\Ui\AdminActions;
 use OCP\Files\IRootFolder;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -42,14 +46,26 @@ class CommandActorTest extends DbTestCase {
 		$this->assertSame(0, (int)$this->db->rows('SELECT count(*) AS n FROM aps_search.pseudonym')[0]['n'], 'the command line is not a person');
 	}
 
+	private function actions(): AdminActions {
+		$settings = new Settings($this->db);
+		$rules = new ScopeRules($this->db, $this->audit(), $this->pseudonyms, $settings);
+		return new AdminActions($this->db, $settings, $rules, $this->audit(), new Reindexer($this->db), $this->createMock(Recheck::class));
+	}
+
 	public function testPauseIsAuditedAsOcc(): void {
-		$this->assertSame(0, (new CommandTester(new Pause(new Settings($this->db), $this->audit())))->execute([]));
+		$this->assertSame(0, (new CommandTester(new Pause($this->actions())))->execute([]));
 		$this->assertSame([['pause', 'occ']], $this->audited());
 		$this->assertNoPseudonym();
 	}
 
+	public function testResumeIsAuditedAsOcc(): void {
+		$this->assertSame(0, (new CommandTester(new Resume($this->actions())))->execute([]));
+		$this->assertSame([['resume', 'occ']], $this->audited());
+		$this->assertNoPseudonym();
+	}
+
 	public function testScopeAddStoresOccAsTheRuleCreatorAndTheAuditActor(): void {
-		$rules = new ScopeRules($this->db, $this->audit(), $this->pseudonyms);
+		$rules = new ScopeRules($this->db, $this->audit(), $this->pseudonyms, new Settings($this->db));
 		$command = new ScopeAdd($rules, $this->createMock(FileTree::class), $this->createMock(IRootFolder::class));
 		$this->assertSame(0, (new CommandTester($command))->execute(['--groupfolders' => true]));
 		$this->assertSame(['occ'], array_column($this->db->rows('SELECT created_by_token FROM aps_search.scope_rule'), 'created_by_token'));

@@ -13,7 +13,7 @@ use OCA\BuscadorDocumental\Search\VecBackfill;
 
 /** What `occ buscador:status` shows: counts, ages and reason codes. Never a name, a path or any text. */
 class StatusReport {
-	public function __construct(private IndexDb $db, private ?\OCA\BuscadorDocumental\Ops\WorkWindow $window = null) {
+	public function __construct(private IndexDb $db, private Settings $settings, private ?\OCA\BuscadorDocumental\Ops\WorkWindow $window = null) {
 	}
 
 	/**
@@ -24,7 +24,6 @@ class StatusReport {
 	 *               eta: array<string, array<string, mixed>>, workers: array<string, int>, schema_bytes: int, last_reconcile_age_seconds: ?int}
 	 */
 	public function snapshot(): array {
-		$settings = new Settings($this->db);
 		$jobs = $this->db->rows('SELECT
 			count(*) FILTER (WHERE lease_until IS NULL OR lease_until <= clock_timestamp()) AS queued,
 			count(*) FILTER (WHERE lease_until > clock_timestamp()) AS claimed FROM aps_search.job')[0];
@@ -34,18 +33,18 @@ class StatusReport {
 		$backlog = $this->db->rows('SELECT extract(epoch FROM now() - min(acl_dirty_since)) AS s FROM aps_search.file_state WHERE acl_dirty')[0]['s'];
 		$last = $this->db->rows('SELECT finished_at, counts FROM aps_search.reconcile_run WHERE finished_at IS NOT NULL ORDER BY run_id DESC LIMIT 1');
 		return [
-			'mode' => $settings->scopeMode(),
-			'paused' => $settings->isPaused(),
+			'mode' => $this->settings->scopeMode(),
+			'paused' => $this->settings->isPaused(),
 			// The worker's own pause (low disk), not the administrator's: a code, or null while claiming runs (#30).
-			'worker_pause' => $settings->get('worker_pause'),
-			'notice_ack_at' => $settings->get('notice_ack_at'),
+			'worker_pause' => $this->settings->get('worker_pause'),
+			'notice_ack_at' => $this->settings->get('notice_ack_at'),
 			'jobs' => ['queued' => (int)$jobs['queued'], 'claimed' => (int)$jobs['claimed']],
 			'states' => $this->counts('SELECT text_state AS k, count(*) AS n FROM aps_search.file_state GROUP BY 1 ORDER BY 1'),
 			'skipped' => $this->counts("SELECT skip_reason AS k, count(*) AS n FROM aps_search.file_state WHERE text_state = 'skipped' AND skip_reason IS NOT NULL GROUP BY 1 ORDER BY 1"),
 			'outbox' => ['pending' => (int)$outbox['pending'], 'parked' => (int)$outbox['parked']],
 			'acl_backlog_seconds' => $backlog === null ? null : (int)round((float)$backlog),
-			'vectors' => $this->vectors($settings),
-			'eta' => $this->eta($settings),
+			'vectors' => $this->vectors(),
+			'eta' => $this->eta(),
 			'workers' => $this->workers(),
 			'schema_bytes' => $this->schemaBytes(),
 			'last_reconcile_age_seconds' => $last === [] ? null : (int)$this->db->rows('SELECT extract(epoch FROM now() - ?::timestamptz) AS s', [$last[0]['finished_at']])[0]['s'],
@@ -54,10 +53,10 @@ class StatusReport {
 	}
 
 	/** @return array{generations: list<array{gen: int, profile: string, state: string, coverage: float}>, queued: int, failed: int} */
-	private function vectors(Settings $settings): array {
+	private function vectors(): array {
 		$gens = [];
 		foreach ($this->db->rows("SELECT gen, profile_id, state FROM aps_search.embedding_profile WHERE state <> 'retired' ORDER BY gen") as $g) {
-			$gens[] = ['gen' => (int)$g['gen'], 'profile' => (string)$g['profile_id'], 'state' => (string)$g['state'], 'coverage' => (float)($settings->get('vec_coverage_' . $g['gen']) ?? 0)];
+			$gens[] = ['gen' => (int)$g['gen'], 'profile' => (string)$g['profile_id'], 'state' => (string)$g['state'], 'coverage' => (float)($this->settings->get('vec_coverage_' . $g['gen']) ?? 0)];
 		}
 		$n = $this->db->rows("SELECT
 			(SELECT count(*) FROM aps_search.job WHERE lane = 'vec') AS queued,
@@ -66,8 +65,8 @@ class StatusReport {
 	}
 
 	/** @return array{text: array<string, mixed>, vec: array<string, mixed>} */
-	private function eta(Settings $settings): array {
-		$paused = $settings->isPaused();
+	private function eta(): array {
+		$paused = $this->settings->isPaused();
 		$now = new \DateTimeImmutable('now');
 		$w = $this->window?->show($now);
 		$opens = $this->window?->opensInSeconds($now);
@@ -84,7 +83,7 @@ class StatusReport {
 			(SELECT count(*) FROM aps_search.file_state WHERE embedded_at > now() - interval '2 hours' AND embedded_at <= now() - interval '1 hour') AS v2,
 			(SELECT max(gen) FROM aps_search.embedding_profile WHERE state <> 'retired') AS live_gen")[0];
 		// The newest live generation is the one being worked on (a first build has none active yet).
-		$coverage = $r['live_gen'] === null ? 1.0 : (float)($settings->get('vec_coverage_' . (int)$r['live_gen']) ?? 0);
+		$coverage = $r['live_gen'] === null ? 1.0 : (float)($this->settings->get('vec_coverage_' . (int)$r['live_gen']) ?? 0);
 		$vecRemaining = $r['live_gen'] !== null ? max((int)$r['vec_jobs'], (int)round((1 - $coverage) * (int)$r['indexed'])) : 0;
 		$lanes = $w['lanes'] ?? 'vec';
 		return [

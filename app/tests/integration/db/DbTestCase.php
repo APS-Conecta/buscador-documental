@@ -98,7 +98,7 @@ SQL);
 	/** ScopeRules wired as the app wires it, one Pseudonyms shared with the audit log, so an add audits and requests an evaluation as in production. */
 	protected function rules(IndexDb $db): ScopeRules {
 		$pseudonyms = new Pseudonyms($db);
-		return new ScopeRules($db, new AuditLog($db, $pseudonyms), $pseudonyms);
+		return new ScopeRules($db, new AuditLog($db, $pseudonyms), $pseudonyms, new Settings($db));
 	}
 
 	/** The OID of generation 1's HNSW index, or null: a rebuild changes it. */

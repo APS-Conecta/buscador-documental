@@ -7,14 +7,13 @@ declare(strict_types=1);
 namespace OCA\BuscadorDocumental\Command;
 
 use OCA\BuscadorDocumental\Audit\Actor;
-use OCA\BuscadorDocumental\Audit\AuditLog;
-use OCA\BuscadorDocumental\Scope\Settings;
+use OCA\BuscadorDocumental\Ui\AdminActions;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 class Resume extends Command {
-	public function __construct(private Settings $settings, private AuditLog $audit) {
+	public function __construct(private AdminActions $actions) {
 		parent::__construct();
 	}
 
@@ -23,8 +22,7 @@ class Resume extends Command {
 	}
 
 	protected function execute(InputInterface $input, OutputInterface $output): int {
-		$this->settings->setPaused(false);
-		$this->audit->record(Actor::Occ, 'resume', null, ['paused' => false]);
+		$this->actions->resume(Actor::Occ);
 		$output->writeln('resumed');
 		return 0;
 	}

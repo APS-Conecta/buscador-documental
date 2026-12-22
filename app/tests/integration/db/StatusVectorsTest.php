@@ -7,11 +7,12 @@ declare(strict_types=1);
 namespace OCA\BuscadorDocumental\Tests\integration\db;
 
 use OCA\BuscadorDocumental\Db\IndexDb;
+use OCA\BuscadorDocumental\Scope\Settings;
 use OCA\BuscadorDocumental\Status\StatusReport;
 
 class StatusVectorsTest extends DbTestCase {
 	private function snapshot(): array {
-		return (new StatusReport(new IndexDb($this->connection($this->app()))))->snapshot();
+		return (new StatusReport($db = new IndexDb($this->connection($this->app())), new Settings($db)))->snapshot();
 	}
 
 	public function testWithoutAProfileTheVectorSectionSaysSo(): void {

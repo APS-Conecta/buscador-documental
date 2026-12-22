@@ -27,7 +27,6 @@ use Psr\Log\LoggerInterface;
 class Processor {
 	public const TRASH_LEDGER_DAYS = 30;
 
-	private Outbox $outbox;
 	private ?ScopeSet $batchScope = null;
 
 	public function __construct(
@@ -39,9 +38,9 @@ class Processor {
 		private FileIndexer $indexer,
 		private PrincipalWriter $acl,
 		private Settings $settings,
+		private Outbox $outbox,
 		private LoggerInterface $logger,
 	) {
-		$this->outbox = new Outbox($db);
 	}
 
 	/** One batch evaluates many rows with the same rules and settings: read them once (and not once per row). */

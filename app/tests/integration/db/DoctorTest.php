@@ -169,13 +169,13 @@ class DoctorTest extends DbTestCase {
 	public function testARowOnItsFifthStillRunningAttemptIsNotReportedAsParked(): void {
 		$db = new IndexDb($this->connection($this->app()));
 		$this->app()->exec("INSERT INTO aps_search.outbox (file_id, kind, attempts, claimed_at) VALUES (1, 'file', 5, now())");
-		$this->assertSame(['pending' => 1, 'parked' => 0], (new StatusReport($db))->snapshot()['outbox'], 'the fifth attempt is still running');
+		$this->assertSame(['pending' => 1, 'parked' => 0], (new StatusReport($db, new Settings($db)))->snapshot()['outbox'], 'the fifth attempt is still running');
 		$this->assertSame('ok', $this->statusOf('outbox'), 'nothing has failed for good while the attempt runs');
 		$this->app()->exec("UPDATE aps_search.outbox SET claimed_at = now() - interval '9 minutes'");
 		$this->assertSame('ok', $this->statusOf('outbox'), 'a claim just under the stale limit is still live');
 		$this->app()->exec("UPDATE aps_search.outbox SET claimed_at = now() - interval '10 minutes'");
 		$this->assertSame('warn', $this->statusOf('outbox'), 'a claim at the stale limit belongs to a dead run');
-		$this->assertSame(['pending' => 1, 'parked' => 1], (new StatusReport($db))->snapshot()['outbox'], 'the dead run leaves the row parked');
+		$this->assertSame(['pending' => 1, 'parked' => 1], (new StatusReport($db, new Settings($db)))->snapshot()['outbox'], 'the dead run leaves the row parked');
 	}
 
 	public function testReconciliationAgeCountsOnlyWhenThereAreScopeRules(): void {

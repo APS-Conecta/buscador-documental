@@ -156,7 +156,7 @@ class UiServicesTest extends DbTestCase {
 		$groups = $this->createMock(IGroupManager::class);
 		$pseudonyms = new Pseudonyms($db);
 		$audit = new AuditLog($db, $pseudonyms);
-		return new AdminActions($db, new Settings($db), new ScopeRules($db, $audit, $pseudonyms), $audit, new Reindexer($db), $this->recheck());
+		return new AdminActions($db, new Settings($db), new ScopeRules($db, $audit, $pseudonyms, new Settings($db)), $audit, new Reindexer($db), $this->recheck());
 	}
 
 	public function testPauseResumeAndTheNoticeAreAuditedAndTakeEffect(): void {
@@ -214,7 +214,7 @@ class UiServicesTest extends DbTestCase {
 		$this->nodes = [11 => [$this->node('Informes')]];                                     // 12 is not readable by this person
 		$db = $this->db();
 		$pseudonyms = new Pseudonyms($db);
-		$list = (new \OCA\BuscadorDocumental\Ui\FolderList(new ScopeRules($db, new AuditLog($db, $pseudonyms), $pseudonyms), $this->recheck()))->forUser('alice');
+		$list = (new \OCA\BuscadorDocumental\Ui\FolderList(new ScopeRules($db, new AuditLog($db, $pseudonyms), $pseudonyms, new Settings($db)), $this->recheck()))->forUser('alice');
 		$this->assertSame([['id' => 11, 'path' => '/Informes/Informes']], $list);
 	}
 

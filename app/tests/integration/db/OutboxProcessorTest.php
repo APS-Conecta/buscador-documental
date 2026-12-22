@@ -59,7 +59,7 @@ class OutboxProcessorTest extends DbTestCase {
 		$db = new IndexDb($conn);
 		$pseudonyms = new Pseudonyms($db);
 		$audit = new AuditLog($db, $pseudonyms);
-		$rules = new ScopeRules($db, $audit, $pseudonyms);
+		$rules = new ScopeRules($db, $audit, $pseudonyms, new Settings($db));
 		$settings = new Settings($db);
 		$this->enqueued = [];
 		$this->aclWritten = [];
@@ -80,7 +80,7 @@ class OutboxProcessorTest extends DbTestCase {
 			? TreeChecker::make($tree, [[3, ExclusionChecker::TAG_NAME]], $tagged, $exclusionFails)
 			: TreeChecker::over($tree, $tags, $tagged, $exclusionFails);
 		$tree = new FileTree($conn);
-		$processor = new Processor($db, $tree, $rules, new ScopePredicate($tree), $exclusion, $indexer, $acl, $settings, $logger ?? $this->createMock(LoggerInterface::class));
+		$processor = new Processor($db, $tree, $rules, new ScopePredicate($tree), $exclusion, $indexer, $acl, $settings, new Outbox($db), $logger ?? $this->createMock(LoggerInterface::class));
 		return [$db, $rules, $settings, $processor, new Outbox($db), $audit];
 	}
 
@@ -370,7 +370,7 @@ class OutboxProcessorTest extends DbTestCase {
 		[$db2, , , $p2, $outbox2] = $this->build([], new \RuntimeException('down'));
 		$db2->execute('DELETE FROM aps_search.outbox');
 		$pseudonyms2 = new Pseudonyms($db2);
-		(new ScopeRules($db2, new AuditLog($db2, $pseudonyms2), $pseudonyms2))->addFolder(11, 'occ');
+		(new ScopeRules($db2, new AuditLog($db2, $pseudonyms2), $pseudonyms2, new Settings($db2)))->addFolder(11, 'occ');
 		$outbox2->touch(13, 'file');
 		$runner2 = new OutboxRunner($db2, $outbox2, $p2, $this->createMock(LoggerInterface::class));
 		for ($i = 1; $i <= 5; $i++) {
@@ -576,16 +576,16 @@ class OutboxProcessorTest extends DbTestCase {
 		$runner = new OutboxRunner($db, $outbox, $p, $this->createMock(LoggerInterface::class));
 		$this->assertSame(['enqueued' => 1], $runner->runBatch(50), 'and it is processed');
 		$this->assertSame(0, (int)$db->rows('SELECT count(*) AS n FROM aps_search.outbox WHERE file_id = 13 AND processed_at IS NULL')[0]['n'], 'the parked row is settled with it: one evaluation covers every earlier event for the file');
-		$this->assertSame(['pending' => 0, 'parked' => 0], (new StatusReport($db))->snapshot()['outbox'], 'the pending and parked counts clear');
+		$this->assertSame(['pending' => 0, 'parked' => 0], (new StatusReport($db, new Settings($db)))->snapshot()['outbox'], 'the pending and parked counts clear');
 	}
 
 	public function testARowTakenForItsLastAttemptIsNotCountedAsParkedWhileItRunsOrAfterItSucceeds(): void {
 		[$db, , , , $outbox] = $this->build();
 		$db->execute("INSERT INTO aps_search.outbox (file_id, kind, attempts) VALUES (13, 'file', 4)");
 		$claimed = $outbox->claim(10);       // the fifth attempt starts: attempts reaches 5 while the row is claimed and unsettled
-		$this->assertSame(['pending' => 1, 'parked' => 0], (new StatusReport($db))->snapshot()['outbox'], 'the attempt is still running');
+		$this->assertSame(['pending' => 1, 'parked' => 0], (new StatusReport($db, new Settings($db)))->snapshot()['outbox'], 'the attempt is still running');
 		$outbox->done(array_column($claimed, 'id'));       // it succeeds
-		$this->assertSame(['pending' => 0, 'parked' => 0], (new StatusReport($db))->snapshot()['outbox'], 'a row whose last attempt succeeds is never parked');
+		$this->assertSame(['pending' => 0, 'parked' => 0], (new StatusReport($db, new Settings($db)))->snapshot()['outbox'], 'a row whose last attempt succeeds is never parked');
 	}
 
 	public function testDoneSettlesNoParkedRowOfAnotherKindOrAnotherFile(): void {
@@ -596,7 +596,7 @@ class OutboxProcessorTest extends DbTestCase {
 		$parked = array_map(static fn (array $r): string => (int)$r['file_id'] . ':' . $r['kind'],
 			$db->rows('SELECT file_id, kind FROM aps_search.outbox WHERE processed_at IS NULL ORDER BY file_id, kind'));
 		$this->assertSame(['13:acl', '17:file', '18:file'], $parked, 'only the parked rows of a settled (file, kind) are settled');
-		$this->assertSame(['pending' => 3, 'parked' => 2], (new StatusReport($db))->snapshot()['outbox'], 'the others stay parked or waiting, and counted');
+		$this->assertSame(['pending' => 3, 'parked' => 2], (new StatusReport($db, new Settings($db)))->snapshot()['outbox'], 'the others stay parked or waiting, and counted');
 	}
 
 	/** @dataProvider handBacks */
@@ -726,7 +726,7 @@ class OutboxProcessorTest extends DbTestCase {
 		$exclusion = TreeChecker::make(self::TREE, [[3, ExclusionChecker::TAG_NAME]], []);
 		$indexer = $this->createMock(FileIndexer::class);
 		$indexer->method('enqueue')->willReturn(true);
-		$p = new Processor($db, $tree, $spy, new ScopePredicate($tree), $exclusion, $indexer, $this->createMock(PrincipalWriter::class), new Settings($db), $this->createMock(LoggerInterface::class));
+		$p = new Processor($db, $tree, $spy, new ScopePredicate($tree), $exclusion, $indexer, $this->createMock(PrincipalWriter::class), new Settings($db), new Outbox($db), $this->createMock(LoggerInterface::class));
 		foreach ([13, 17] as $id) {
 			$outbox->touch($id, 'file');
 		}
