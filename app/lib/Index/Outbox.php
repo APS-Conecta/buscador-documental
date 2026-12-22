@@ -31,7 +31,7 @@ class Outbox {
 		}
 		$this->db->guarded(fn () => $this->db->execute(
 			'INSERT INTO aps_search.outbox (file_id, kind) SELECT DISTINCT unnest(?::bigint[]), ? ON CONFLICT DO NOTHING',
-			['{' . implode(',', array_map('intval', $fileIds)) . '}', $kind],
+			[IndexDb::intArray($fileIds), $kind],
 		));
 	}
 
@@ -60,7 +60,7 @@ class Outbox {
 	/** Settles the given rows and the parked rows of the same (file, kind): one successful evaluation covers every earlier event for them (ADR-0013). @param list<int> $ids */
 	public function done(array $ids): void {
 		if ($ids !== []) {
-			$ids = '{' . implode(',', $ids) . '}';
+			$ids = IndexDb::intArray($ids);
 			$this->db->execute(
 				'UPDATE aps_search.outbox o SET processed_at = now() WHERE o.id = ANY(?::bigint[])
 				 OR (o.processed_at IS NULL AND o.attempts >= ' . self::MAX_ATTEMPTS . '
@@ -106,7 +106,7 @@ class Outbox {
 		if ($ids === []) {
 			return;
 		}
-		$ids = '{' . implode(',', $ids) . '}';
+		$ids = IndexDb::intArray($ids);
 		$work = function () use ($ids, $set): void {
 			$this->db->execute(
 				'UPDATE aps_search.outbox o SET processed_at = now() WHERE o.id = ANY(?::bigint[])

@@ -25,7 +25,7 @@ final class ScopeSql {
 		} else {
 			if ($set->folderIds !== []) {
 				$parts[] = 'SELECT fileid FROM sub';
-				$params[] = '{' . implode(',', array_map('intval', $set->folderIds)) . '}';
+				$params[] = IndexDb::intArray($set->folderIds);
 			}
 			if ($set->allGroupfolders) {
 				$parts[] = "SELECT c.fileid FROM *PREFIX*filecache c JOIN *PREFIX*storages s ON s.numeric_id = c.storage WHERE s.id ~ '^local::/.+/__groupfolders/[0-9]+/?\$'";

@@ -73,6 +73,11 @@ class IndexDb {
 		}
 	}
 
+	/** Postgres array literal for a bigint[] parameter (use as `?::bigint[]`). */
+	public static function intArray(array $values): string {
+		return '{' . implode(',', array_map('intval', $values)) . '}';
+	}
+
 	/** Postgres array literal for a text[] parameter (use as `?::text[]`). */
 	public static function textArray(array $values): string {
 		$items = array_map(

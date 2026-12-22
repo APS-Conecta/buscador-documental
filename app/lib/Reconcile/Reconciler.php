@@ -38,12 +38,12 @@ class Reconciler {
 	public const ACL_EVERY_DAYS = 7;
 	private const REASONS = "'excluded', 'out_of_scope', 'trashed', 'user_deleted'";
 
-	public function __construct(private IndexDb $db, private ScopeRules $rules, private int $window = 5000, private ?\OCP\IUserManager $users = null) {
+	public function __construct(private IndexDb $db, private ScopeRules $rules, private Settings $settings, private Outbox $outbox, private Pseudonyms $pseudonyms, private int $window = 5000, private ?\OCP\IUserManager $users = null) {
 	}
 
 	/** Inside the window, and either a run is open or none finished on this local date. */
 	public function due(\DateTimeImmutable $now, string $window): bool {
-		if ((new Settings($this->db))->get('reconcile_now') === '1') {
+		if ($this->settings->get('reconcile_now') === '1') {
 			return true;                                  // the scope rules or the mode changed: do not wait for tonight
 		}
 		if (!ReconcileWindow::contains($window, $now)) {
@@ -151,7 +151,7 @@ class Reconciler {
 					"SELECT max(file_id) AS up FROM (SELECT file_id FROM aps_search.file_state WHERE text_state = 'indexed' AND file_id > ? ORDER BY file_id LIMIT ?) w",
 					[$cursor, $this->window], $this->aclSql(), 'acl_marked', $run);
 				if ($next === 'house') {
-					(new Settings($this->db))->set('last_acl_full_at', gmdate('Y-m-d\TH:i:s\Z'));
+					$this->settings->set('last_acl_full_at', gmdate('Y-m-d\TH:i:s\Z'));
 				}
 				return [$next, $cur, $counts];
 			case 'house':
@@ -245,12 +245,12 @@ class Reconciler {
 	}
 
 	private function aclDue(): bool {
-		$last = (new Settings($this->db))->get('last_acl_full_at');
+		$last = $this->settings->get('last_acl_full_at');
 		return $last === null || strtotime($last) < time() - self::ACL_EVERY_DAYS * 86400;
 	}
 
 	private function cap(): int {
-		$v = (new Settings($this->db))->get('reconcile_cap');
+		$v = $this->settings->get('reconcile_cap');
 		return $v === null ? self::DEFAULT_CAP : max(1, (int)$v);
 	}
 
@@ -272,7 +272,7 @@ class Reconciler {
 		foreach ($this->db->rows('SELECT uid FROM aps_search.pseudonym') as $r) {
 			$uid = (string)$r['uid'];
 			if (!$this->users->userExists($uid)) {
-				(new Pseudonyms($this->db))->forget($uid);
+				$this->pseudonyms->forget($uid);
 				$n++;
 			}
 		}
@@ -281,7 +281,7 @@ class Reconciler {
 
 	/** Housekeeping at most once a day outside the normal end of a run. @return array<string, int> */
 	private function houseIfDue(): array {
-		$last = (new Settings($this->db))->get('last_house_at');
+		$last = $this->settings->get('last_house_at');
 		if ($last !== null && strtotime($last) > time() - 20 * 3600) {
 			return [];
 		}
@@ -290,13 +290,12 @@ class Reconciler {
 
 	/** @return array<string, int> */
 	private function housekeeping(): array {
-		$settings = new Settings($this->db);
-		$settings->set('last_house_at', gmdate('Y-m-d\TH:i:s\Z'));
-		$days = (int)($settings->get('audit_retention_days') ?? 90);
+		$this->settings->set('last_house_at', gmdate('Y-m-d\TH:i:s\Z'));
+		$days = (int)($this->settings->get('audit_retention_days') ?? 90);
 		$out = [
 			'tombstones_purged' => $this->db->execute('DELETE FROM aps_search.tombstone WHERE purge_after IS NOT NULL AND purge_after < now()'),
 			'audit_pruned' => $this->db->execute('DELETE FROM aps_search.audit_log WHERE at < now() - make_interval(days => ?)', [$days]),
-			'outbox_pruned' => (new Outbox($this->db))->prune(),
+			'outbox_pruned' => $this->outbox->prune(),
 			'storage_backfilled' => $this->backfillStorage(),
 			'pseudonyms_forgotten' => $this->forgetVanishedUsers(),
 			// after the sweep: a pending purge whose token no pseudonym maps to can never be matched or run again

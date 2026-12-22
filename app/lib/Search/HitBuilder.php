@@ -46,7 +46,7 @@ class HitBuilder {
 					ts_headline('aps_search.spanish_unaccent'::regconfig, text, $tq,
 						'StartSel=" . $open . ", StopSel=" . $close . ", MaxWords=35, MinWords=15, MaxFragments=1') AS snippet
 				 FROM aps_search.chunk WHERE chunk_id = ANY(?::bigint[])",
-				[$query, ...$alternatives, '{' . implode(',', $ids) . '}'],
+				[$query, ...$alternatives, IndexDb::intArray($ids)],
 			));
 			foreach ($rows as $row) {
 				$chunks[(int)$row['chunk_id']] = $row;
@@ -58,7 +58,7 @@ class HitBuilder {
 			$all = array_map(static fn (array $s): int => (int)$s[0]['chunk_id'], $survivors);
 			foreach ($this->db->rows(
 				'SELECT c.chunk_id, pg.ocr_conf FROM aps_search.chunk c LEFT JOIN aps_search.page pg ON pg.file_id = c.file_id AND pg.page_no = c.page_no WHERE c.chunk_id = ANY(?::bigint[])',
-				['{' . implode(',', $all) . '}'],
+				[IndexDb::intArray($all)],
 			) as $row) {
 				$conf[(int)$row['chunk_id']] = $row['ocr_conf'] === null ? null : (float)$row['ocr_conf'];
 			}
