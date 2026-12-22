@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `tools/restore.sh` refuses a keyed checksum or checksum that it cannot compute, or that is not 64 lowercase hex characters (one trailing newline allowed in the stored file), before it connects to the database (#131).
+
 ## [0.1.3] - 2026-12-19
 
 ### Changed
