@@ -1,0 +1,58 @@
+# SPDX-FileCopyrightText: 2026 APS Conecta
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Production serving chain for the worker content channel: reverse proxy -> httpd -> php-fpm (diagnosis of the empty 412).
+# Project `bd-412`, loopback only, toy passwords, memory ceilings on every service. `make test-412-chain` (app/Makefile).
+name: bd-412
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.7-pg18-bookworm@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11
+    restart: "no"
+    mem_limit: 1g
+    volumes:
+      - ../../db/init:/docker-entrypoint-initdb.d:ro
+      - ../../db/tsearch_data/spanish_folded.stop:/usr/share/postgresql/18/tsearch_data/spanish_folded.stop:ro
+    environment: {POSTGRES_DB: nextcloud, POSTGRES_USER: postgres, POSTGRES_PASSWORD: dev}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d nextcloud"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  nextcloud:
+    image: nextcloud:34.0.4-fpm
+    restart: "no"
+    mem_limit: 1g
+    depends_on: {db: {condition: service_healthy}}
+    volumes:
+      - bd_nc:/var/www/html
+      - ../../app:/var/www/html/custom_apps/buscador_documental
+      - ./fpm-access.conf:/usr/local/etc/php-fpm.d/zz-access.conf:ro
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD: dev
+      NEXTCLOUD_ADMIN_USER: admin
+      NEXTCLOUD_ADMIN_PASSWORD: admin
+      NEXTCLOUD_TRUSTED_DOMAINS: localhost
+  web:
+    image: httpd:2.4-alpine
+    restart: "no"
+    mem_limit: 256m
+    depends_on: [nextcloud]
+    ports: ["127.0.0.1:8194:80"]
+    volumes:
+      - bd_nc:/var/www/html:ro
+      - ../../app:/var/www/html/custom_apps/buscador_documental:ro
+      - ./httpd.conf:/usr/local/apache2/conf/httpd.conf:ro
+  proxy:
+    image: traefik:v3.7
+    restart: "no"
+    mem_limit: 256m
+    depends_on: [web]
+    ports: ["127.0.0.1:8193:80"]
+    command: ["--entrypoints.web.address=:80", "--providers.file.filename=/etc/traefik/dynamic.yaml", "--accesslog=true"]
+    volumes: ["./traefik.yaml:/etc/traefik/dynamic.yaml:ro"]
+
+volumes:
+  bd_nc:
