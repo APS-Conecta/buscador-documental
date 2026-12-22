@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `tools/restore.sh` refuses a keyed checksum or checksum that it cannot compute, or that is not 64 lowercase hex characters (one trailing newline allowed in the stored file), before it connects to the database (#131).
 - A file whose lookup fails after another lookup of the same request completed is dropped like any unreadable hit, and the search keeps the hits already picked; `unavailable` stays for a request where no lookup has completed and every lookup of the call failed (#126).
 
 ## [0.1.3] - 2026-12-19
