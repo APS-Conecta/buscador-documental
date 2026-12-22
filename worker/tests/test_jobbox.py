@@ -303,11 +303,13 @@ def test_a_symlinked_result_is_not_followed(work, tmp_path):
     secret.write_text('{"status":"ok","pages":["LEAK"]}')
     src = tmp_path / "a.pdf"
     src.write_bytes(b"%PDF")
-    jobbox.prepare(work)
-    os.symlink(secret, os.path.join(work, "out", "j22.json.final"))   # planted by a compromised child
-    serve_in_thread(work, child("import os,sys; os.symlink(%r, sys.argv[2])" % str(secret)))
+    # The child plants both links during its run: submit clears the staging name before the request is published.
+    code = ("import os,sys; os.symlink(%r, sys.argv[2]); os.symlink(%r, sys.argv[2][:-4] + '.final')"
+            % (str(secret), str(secret)))
+    serve_in_thread(work, child(code))
     out = jobbox.submit(work, "j22", str(src), {"kind": "pdf"}, timeout=10)
     assert "LEAK" not in json.dumps(out)
+    assert secret.read_text() == '{"status":"ok","pages":["LEAK"]}'
 
 
 def test_only_the_tail_of_a_flooded_stderr_is_read(work, tmp_path, monkeypatch):

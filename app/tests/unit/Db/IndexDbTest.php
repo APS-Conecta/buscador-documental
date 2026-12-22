@@ -17,6 +17,11 @@ class IndexDbTest extends TestCase {
 		$this->assertSame('{}', IndexDb::textArray([]));
 	}
 
+	public function testIntArrayCoercesEachValueToAnInteger(): void {
+		$this->assertSame('{1,22,3}', IndexDb::intArray([1, '22', 3.9]));
+		$this->assertSame('{}', IndexDb::intArray([]));
+	}
+
 	/** Nextcloud sends executeQuery() outside a transaction to dbreplica; inside one it stays on the primary. */
 	public function testRowsOutsideATransactionRunsInsideOneSoItReachesThePrimary(): void {
 		$events = [];

@@ -9,9 +9,11 @@ namespace OCA\BuscadorDocumental\Tests\integration\db;
 use OCA\BuscadorDocumental\Audit\AuditLog;
 use OCA\BuscadorDocumental\Audit\Pseudonyms;
 use OCA\BuscadorDocumental\Db\IndexDb;
+use OCA\BuscadorDocumental\Index\Outbox;
 use OCA\BuscadorDocumental\Index\UserPurger;
 use OCA\BuscadorDocumental\Reconcile\Reconciler;
 use OCA\BuscadorDocumental\Scope\ScopeRules;
+use OCA\BuscadorDocumental\Scope\Settings;
 
 /** A-OPS-3: the nightly reconciliation repairs what events missed, set-based and resumable. */
 class ReconcileTest extends DbTestCase {
@@ -83,7 +85,7 @@ class ReconcileTest extends DbTestCase {
 			$rules->addGroupfolders('occ');
 		}
 		$db->execute("DELETE FROM aps_search.settings WHERE key = 'reconcile_now'");        // setting up the rules is not a change to react to
-		return [new Reconciler($db, $rules, window: $window, users: $users), $db, $rules];
+		return [new Reconciler($db, $rules, new Settings($db), new Outbox($db), $pseudonyms, window: $window, users: $users), $db, $rules];
 	}
 
 	/** @return list<int> */

@@ -38,15 +38,17 @@ BD_BACKUP_MAC=$( { printf 'mac:'; cat "$KEY"; } | openssl dgst -sha256 -r | cut 
 export BD_BACKUP_MAC
 START=$(date +%s)
 umask 077
-trap 'rm -f "$OUT.part"' ERR EXIT
+# Every file is written under a .part name and renamed together at the end, so a failed run leaves nothing behind.
+SUFFIXES=("" .sha256 .hmac .meta)
+trap 'for s in "${SUFFIXES[@]}"; do rm -f "$OUT$s.part"; done' ERR EXIT
 pg_dump -Fc --schema=aps_search | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BD_BACKUP_PASS > "$OUT.part"
-mv "$OUT.part" "$OUT"
-sha256sum "$OUT" | cut -d' ' -f1 > "$OUT.sha256"
-hmac_sha256 "$BD_BACKUP_MAC" < "$OUT" > "$OUT.hmac"
+sha256sum "$OUT.part" | cut -d' ' -f1 > "$OUT.sha256.part"
+hmac_sha256 "$BD_BACKUP_MAC" < "$OUT.part" > "$OUT.hmac.part"
 psql -qAt -F' ' -c "select 'schema_ver', schema_ver from aps_search.schema_meta
 	union all select 'pages', count(*) from aps_search.page
 	union all select 'chunks', count(*) from aps_search.chunk
 	union all select 'files_indexed', count(*) from aps_search.file_state where text_state = 'indexed'
 	union all select 'generations', count(*) from aps_search.embedding_profile
-	order by 1" > "$OUT.meta"
+	order by 1" > "$OUT.meta.part"
+for s in .sha256 .hmac .meta ""; do mv "$OUT$s.part" "$OUT$s"; done
 echo "backup: $OUT ($(wc -c < "$OUT") bytes) in $(( $(date +%s) - START )) s"
