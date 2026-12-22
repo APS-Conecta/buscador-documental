@@ -2,7 +2,7 @@
 -- equal (issue 123). Two concurrent occ buscador:scope:add runs could both pass a check-then-insert gap and leave two
 -- rules, so one Excluir left the folder in scope. The DELETE folds duplicates first, keeping the lowest id, because the
 -- unique index cannot exist while two rows hold the same key. Idempotent: it runs after 015 on a fresh install and
--- alone on a schema_ver 12 instance (SqlScript::upgradeToV13). bd_owner owns every object.
+-- alone on a schema_ver 12 instance (SqlScript::upgradeStep(13)). bd_owner owns every object.
 SET ROLE bd_owner;
 -- @@
 SET search_path = aps_search, pg_catalog;

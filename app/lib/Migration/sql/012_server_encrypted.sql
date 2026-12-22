@@ -1,6 +1,6 @@
 -- schema_ver 9: the skip reason server_encrypted, for a file Nextcloud stores with server-side encryption (ADR-0007 skips it);
 -- encrypted stays the reason for a document that needs its own password. Idempotent: it runs after 011 on a fresh install and
--- alone on a schema_ver 8 instance (SqlScript::upgradeToV9). bd_owner owns every object.
+-- alone on a schema_ver 8 instance (SqlScript::upgradeStep(9)). bd_owner owns every object.
 SET ROLE bd_owner;
 -- @@
 SET search_path = aps_search, pg_catalog;

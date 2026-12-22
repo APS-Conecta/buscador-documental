@@ -29,7 +29,7 @@ class Version000015Test extends TestCase {
 	}
 
 	public function testAnInstanceAtSchemaThirteenGetsTheSkipPurgeStepAlone(): void {
-		$this->assertSame(SqlScript::upgradeToV14(), $this->migrate(13));
+		$this->assertSame(SqlScript::upgradeStep(14), $this->migrate(13));
 	}
 
 	public function testAFreshInstallAlreadyAtSchemaFourteenDoesNothing(): void {

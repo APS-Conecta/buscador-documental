@@ -3,7 +3,7 @@
 -- the tilde or not; the built-in list compares accented forms, but unaccent folds the token before spanish_stem sees it.
 -- The step changes no table or function shape, but schema_ver still advances (013_low_disk.sql took 10) so the worker's
 -- schema guard tracks the text search config: a dictionary change rewrites what tsv holds. Idempotent: it runs after 013
--- on a fresh install and alone on a schema_ver 10 instance (SqlScript::upgradeToV11). bd_owner owns every object.
+-- on a fresh install and alone on a schema_ver 10 instance (SqlScript::upgradeStep(11)). bd_owner owns every object.
 -- The stop-word file db/tsearch_data/spanish_folded.stop must sit in $SHAREDIR/tsearch_data (the compose stacks mount it;
 -- the install documentation gives the admin the copy step). Its 77 words are the accented entries of
 -- $SHAREDIR/tsearch_data/spanish.stop, unaccent-folded, minus the seven whose folded form the list already holds unaccented

@@ -29,7 +29,7 @@ class Version000011Test extends TestCase {
 	}
 
 	public function testAnInstanceAtSchemaNineGetsTheLowDiskStepAlone(): void {
-		$this->assertSame(SqlScript::upgradeToV10(), $this->migrate(9));
+		$this->assertSame(SqlScript::upgradeStep(10), $this->migrate(9));
 	}
 
 	public function testAFreshInstallAlreadyAtSchemaTenDoesNothing(): void {

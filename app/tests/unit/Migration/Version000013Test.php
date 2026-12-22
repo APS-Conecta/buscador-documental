@@ -29,7 +29,7 @@ class Version000013Test extends TestCase {
 	}
 
 	public function testAnInstanceAtSchemaElevenGetsTheSnapshotNoticeCodeStepAlone(): void {
-		$this->assertSame(SqlScript::upgradeToV12(), $this->migrate(11));
+		$this->assertSame(SqlScript::upgradeStep(12), $this->migrate(11));
 	}
 
 	public function testAFreshInstallAlreadyAtSchemaTwelveDoesNothing(): void {

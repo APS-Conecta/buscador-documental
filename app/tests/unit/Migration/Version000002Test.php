@@ -40,7 +40,7 @@ class Version000002Test extends TestCase {
 	}
 
 	public function testAnInstanceAtSchemaOneGetsTheS3Step(): void {
-		$this->assertSame(SqlScript::upgradeToV2(), $this->migrate(1));
+		$this->assertSame(SqlScript::upgradeStep(2), $this->migrate(1));
 	}
 
 	public function testAFreshInstallAlreadyAtSchemaTwoDoesNothing(): void {

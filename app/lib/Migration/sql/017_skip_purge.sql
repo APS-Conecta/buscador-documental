@@ -2,7 +2,7 @@
 -- and chunk rows when it writes text_state = 'skipped' (issue 85), so plaintext read before a password or server-side
 -- encryption was added leaves the index and every later backup; the vectors follow the chunks by ON DELETE CASCADE (005).
 -- The same step deletes the rows files already skipped still hold. Idempotent: it runs after 016 on a fresh install and
--- alone on a schema_ver 13 instance (SqlScript::upgradeToV14). bd_owner owns every object.
+-- alone on a schema_ver 13 instance (SqlScript::upgradeStep(14)). bd_owner owns every object.
 SET ROLE bd_owner;
 -- @@
 SET search_path = aps_search, pg_catalog;

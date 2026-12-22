@@ -1,5 +1,5 @@
 -- S4 (schema_ver 3): embedding generations, the vector lane, search snapshots, filter data. Idempotent: it runs after 004 on a
--- fresh install and alone on a schema_ver 2 instance (SqlScript::upgradeToV3). Run as the Nextcloud DB user; bd_owner owns
+-- fresh install and alone on a schema_ver 2 instance (SqlScript::upgradeStep(3)). Run as the Nextcloud DB user; bd_owner owns
 -- every object. pgvector is NOT needed here: a keyword-only install stays valid, create_generation names the missing extension.
 SET ROLE bd_owner;
 -- @@

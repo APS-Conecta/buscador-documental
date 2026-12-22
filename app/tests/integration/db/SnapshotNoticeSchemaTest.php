@@ -21,7 +21,7 @@ class SnapshotNoticeSchemaTest extends DbTestCase {
 					$app->exec($st);
 				}
 			}
-			foreach ([SqlScript::upgradeToV2(), SqlScript::upgradeToV3(), SqlScript::upgradeToV4(), SqlScript::upgradeToV5(), SqlScript::upgradeToV6(), SqlScript::upgradeToV7(), SqlScript::upgradeToV8(), SqlScript::upgradeToV9(), SqlScript::upgradeToV10(), SqlScript::upgradeToV11()] as $step) {
+			foreach ([SqlScript::upgradeStep(2), SqlScript::upgradeStep(3), SqlScript::upgradeStep(4), SqlScript::upgradeStep(5), SqlScript::upgradeStep(6), SqlScript::upgradeStep(7), SqlScript::upgradeStep(8), SqlScript::upgradeStep(9), SqlScript::upgradeStep(10), SqlScript::upgradeStep(11)] as $step) {
 				foreach ($step as $st) {
 					$app->exec($st);
 				}
@@ -29,7 +29,7 @@ class SnapshotNoticeSchemaTest extends DbTestCase {
 			$this->assertSame(11, (int)$app->query('SELECT schema_ver FROM aps_search.schema_meta')->fetchColumn());
 			$app->exec("INSERT INTO aps_search.search_snapshot (qid, uid_hash, file_ids, chunk_ids) VALUES ('00000000-0000-4000-8000-000000000001', 'h', ARRAY[1]::bigint[], ARRAY[2]::bigint[])");
 			foreach ([1, 2] as $_) {                                          // twice: idempotent
-				foreach (SqlScript::upgradeToV12() as $st) {
+				foreach (SqlScript::upgradeStep(12) as $st) {
 					$app->exec($st);
 				}
 			}

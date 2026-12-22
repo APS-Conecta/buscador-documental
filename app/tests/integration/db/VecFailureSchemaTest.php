@@ -29,7 +29,7 @@ class VecFailureSchemaTest extends DbTestCase {
 					$app->exec($st);
 				}
 			}
-			foreach ([SqlScript::upgradeToV2(), SqlScript::upgradeToV3(), SqlScript::upgradeToV4(), SqlScript::upgradeToV5(), SqlScript::upgradeToV6()] as $step) {
+			foreach ([SqlScript::upgradeStep(2), SqlScript::upgradeStep(3), SqlScript::upgradeStep(4), SqlScript::upgradeStep(5), SqlScript::upgradeStep(6)] as $step) {
 				foreach ($step as $st) {
 					$app->exec($st);
 				}
@@ -39,7 +39,7 @@ class VecFailureSchemaTest extends DbTestCase {
 			$states = static fn (): array => $app->query("SELECT file_id || ':' || text_state || ':' || vec_state FROM aps_search.file_state ORDER BY file_id")->fetchAll(PDO::FETCH_COLUMN);
 			$before = $states();
 			foreach ([1, 2] as $_) {
-				foreach (SqlScript::upgradeToV7() as $st) {
+				foreach (SqlScript::upgradeStep(7) as $st) {
 					$app->exec($st);
 				}
 			}

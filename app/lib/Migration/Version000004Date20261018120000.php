@@ -21,18 +21,7 @@ class Version000004Date20261018120000 extends SimpleMigrationStep {
 	}
 
 	public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {
-		$current = $this->db->executeQuery('SELECT schema_ver FROM aps_search.schema_meta')->fetchOne();
-		if ($current === false || (int)$current >= 4) {
-			return null;
-		}
-		if ((int)$current < 2) {
-			SqlScript::runAtomically($this->db, SqlScript::upgradeToV2());
-		}
-		if ((int)$current < 3) {
-			SqlScript::runAtomically($this->db, SqlScript::upgradeToV3());
-		}
-		SqlScript::runAtomically($this->db, SqlScript::upgradeToV4());
-		$output->info('aps_search upgraded to schema 4');
+		SqlScript::upgradeTo($this->db, $output, 4);
 		return null;
 	}
 }

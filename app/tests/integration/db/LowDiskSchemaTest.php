@@ -21,7 +21,7 @@ class LowDiskSchemaTest extends DbTestCase {
 					$app->exec($st);
 				}
 			}
-			foreach ([SqlScript::upgradeToV2(), SqlScript::upgradeToV3(), SqlScript::upgradeToV4(), SqlScript::upgradeToV5(), SqlScript::upgradeToV6(), SqlScript::upgradeToV7(), SqlScript::upgradeToV8(), SqlScript::upgradeToV9()] as $step) {
+			foreach ([SqlScript::upgradeStep(2), SqlScript::upgradeStep(3), SqlScript::upgradeStep(4), SqlScript::upgradeStep(5), SqlScript::upgradeStep(6), SqlScript::upgradeStep(7), SqlScript::upgradeStep(8), SqlScript::upgradeStep(9)] as $step) {
 				foreach ($step as $st) {
 					$app->exec($st);
 				}
@@ -30,7 +30,7 @@ class LowDiskSchemaTest extends DbTestCase {
 			$w = self::connect('bd_worker', 'dev-worker', $name);
 			$this->assertStringContainsString('does not exist', $this->failure(fn () => $w->exec("SELECT aps_search.worker_note('low_disk')")), 'schema 9 has no note yet');
 			foreach ([1, 2] as $_) {
-				foreach (SqlScript::upgradeToV10() as $st) {
+				foreach (SqlScript::upgradeStep(10) as $st) {
 					$app->exec($st);
 				}
 			}

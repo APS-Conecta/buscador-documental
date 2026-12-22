@@ -29,7 +29,7 @@ class Version000014Test extends TestCase {
 	}
 
 	public function testAnInstanceAtSchemaTwelveGetsTheScopeRuleUniqueStepAlone(): void {
-		$this->assertSame(SqlScript::upgradeToV13(), $this->migrate(12));
+		$this->assertSame(SqlScript::upgradeStep(13), $this->migrate(12));
 	}
 
 	public function testAFreshInstallAlreadyAtSchemaThirteenDoesNothing(): void {

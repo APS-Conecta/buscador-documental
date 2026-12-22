@@ -1,6 +1,6 @@
 -- S3 (schema_ver 2): outbox, tombstone, audit_log, scope rules, reconcile cursor, settings, deleted-user bookkeeping,
 -- batch erase primitives, the worker's schema check. Idempotent: it runs after 003 on a fresh install and alone on a
--- schema_ver 1 instance (SqlScript::upgradeToV2). Run as the Nextcloud DB user; bd_owner owns every object.
+-- schema_ver 1 instance (SqlScript::upgradeStep(2)). Run as the Nextcloud DB user; bd_owner owns every object.
 SET ROLE bd_owner;
 -- @@
 SET search_path = aps_search, pg_catalog;

@@ -27,7 +27,7 @@ class S6SchemaTest extends DbTestCase {
 					$app->exec($st);
 				}
 			}
-			foreach ([SqlScript::upgradeToV2(), SqlScript::upgradeToV3(), SqlScript::upgradeToV4()] as $step) {
+			foreach ([SqlScript::upgradeStep(2), SqlScript::upgradeStep(3), SqlScript::upgradeStep(4)] as $step) {
 				foreach ($step as $st) {
 					$app->exec($st);
 				}
@@ -36,7 +36,7 @@ class S6SchemaTest extends DbTestCase {
 			$app->exec("INSERT INTO aps_search.file_meta (file_id, name, ancestors) VALUES (1, 'a.pdf', ARRAY[1]::bigint[])");
 			$app->exec('DELETE FROM aps_search.outbox');
 			foreach ([1, 2] as $_) {
-				foreach (SqlScript::upgradeToV5() as $st) {
+				foreach (SqlScript::upgradeStep(5) as $st) {
 					$app->exec($st);
 				}
 			}

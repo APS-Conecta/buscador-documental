@@ -29,11 +29,11 @@ class Version000010Test extends TestCase {
 	}
 
 	public function testAnInstanceAtSchemaEightGetsTheServerEncryptedStepAlone(): void {
-		$this->assertSame(SqlScript::upgradeToV9(), $this->migrate(8));
+		$this->assertSame(SqlScript::upgradeStep(9), $this->migrate(8));
 	}
 
 	public function testAnInstanceAtSchemaSevenGetsTheSnapshotCappedStepFirst(): void {
-		$this->assertSame([...SqlScript::upgradeToV8(), ...SqlScript::upgradeToV9()], $this->migrate(7));
+		$this->assertSame([...SqlScript::upgradeStep(8), ...SqlScript::upgradeStep(9)], $this->migrate(7));
 	}
 
 	public function testAFreshInstallAlreadyAtSchemaNineDoesNothing(): void {

@@ -1,6 +1,6 @@
 -- schema_ver 10: worker_note, the worker's own pause note (issue 30: the work volume below 1 GiB free stops claiming,
 -- and the status report shows why). Idempotent: it runs after 012 on a fresh install and alone on a schema_ver 9
--- instance (SqlScript::upgradeToV10). bd_owner owns every object.
+-- instance (SqlScript::upgradeStep(10)). bd_owner owns every object.
 SET ROLE bd_owner;
 -- @@
 SET search_path = aps_search, pg_catalog;

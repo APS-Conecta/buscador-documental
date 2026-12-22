@@ -51,7 +51,7 @@ class MigrationTest extends DbTestCase {
 			$oldTsv = (string)$app->query('SELECT tsv::text FROM aps_search.chunk WHERE file_id = 1')->fetchColumn();
 			$this->assertStringContainsString("'mas'", $oldTsv, 'the pre-step index really holds the stop word');
 			foreach ([1, 2] as $_) {                                          // twice: idempotent
-				foreach (SqlScript::upgradeToV11() as $st) {
+				foreach (SqlScript::upgradeStep(11) as $st) {
 					$app->exec($st);
 				}
 			}

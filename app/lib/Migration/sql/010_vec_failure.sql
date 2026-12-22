@@ -1,6 +1,6 @@
 -- Schema 7: a permanent vector failure is remembered per (file, generation), since vec_state holds one value per file (the
 -- generation searches use). Idempotent: it runs after 009 on a fresh install and alone on a schema_ver 6 instance
--- (SqlScript::upgradeToV7). bd_owner owns every object.
+-- (SqlScript::upgradeStep(7)). bd_owner owns every object.
 SET ROLE bd_owner;
 -- @@
 SET search_path = aps_search, pg_catalog;

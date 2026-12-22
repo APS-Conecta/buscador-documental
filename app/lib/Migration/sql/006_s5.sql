@@ -1,5 +1,5 @@
 -- S5 (schema_ver 4): worker liveness, the night window and the concurrency caps in claim_job (ADR-0015). Idempotent: it runs after
--- 005 on a fresh install and alone on a schema_ver 3 instance (SqlScript::upgradeToV4). bd_owner owns every object.
+-- 005 on a fresh install and alone on a schema_ver 3 instance (SqlScript::upgradeStep(4)). bd_owner owns every object.
 SET ROLE bd_owner;
 -- @@
 SET search_path = aps_search, pg_catalog;

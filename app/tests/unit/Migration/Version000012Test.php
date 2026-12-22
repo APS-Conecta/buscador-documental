@@ -29,7 +29,7 @@ class Version000012Test extends TestCase {
 	}
 
 	public function testAnInstanceAtSchemaTenGetsTheFoldedStopWordStepAlone(): void {
-		$this->assertSame(SqlScript::upgradeToV11(), $this->migrate(10));
+		$this->assertSame(SqlScript::upgradeStep(11), $this->migrate(10));
 	}
 
 	public function testAFreshInstallAlreadyAtSchemaElevenDoesNothing(): void {

@@ -137,7 +137,7 @@ class S3SchemaTest extends DbTestCase {
 			}
 			$this->assertSame($before, $app->query('SHOW search_path')->fetchColumn(), 'search_path after a fresh install');
 			$this->assertSame('nextcloud', $app->query('SELECT current_user')->fetchColumn(), 'role after a fresh install');
-			foreach (SqlScript::upgradeToV2() as $st) {
+			foreach (SqlScript::upgradeStep(2) as $st) {
 				$app->exec($st);
 			}
 			$this->assertSame($before, $app->query('SHOW search_path')->fetchColumn(), 'search_path after an upgrade');
@@ -181,7 +181,7 @@ class S3SchemaTest extends DbTestCase {
 			$app->exec("UPDATE aps_search.schema_meta SET schema_ver = 1");
 			$app->exec("INSERT INTO aps_search.file_state (file_id, etag, text_state) VALUES (1, 'e', 'indexed')");
 			foreach ([1, 2] as $_) {                                          // twice: idempotent
-				foreach (SqlScript::upgradeToV2() as $st) {
+				foreach (SqlScript::upgradeStep(2) as $st) {
 					$app->exec($st);
 				}
 			}

@@ -1,6 +1,6 @@
 -- schema_ver 12: the fallback notice code page 1 of a search produced, so every cursor page reports the same notice (issue 103).
 -- The snapshot keeps the code, never the Spanish text: the message is derived where the notice is built. Idempotent: it runs
--- after 014 on a fresh install and alone on a schema_ver 11 instance (SqlScript::upgradeToV12). bd_owner owns every object.
+-- after 014 on a fresh install and alone on a schema_ver 11 instance (SqlScript::upgradeStep(12)). bd_owner owns every object.
 SET ROLE bd_owner;
 -- @@
 SET search_path = aps_search, pg_catalog;

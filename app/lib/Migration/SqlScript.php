@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\BuscadorDocumental\Migration;
 
 use OCP\IDBConnection;
+use OCP\Migration\IOutput;
 use RuntimeException;
 use Throwable;
 
@@ -16,6 +17,13 @@ use Throwable;
  */
 final class SqlScript {
 	public const SEPARATOR = '-- @@';
+
+	/** The step file that takes an instance to each schema_ver above 1 (the S3 step creates schema 2). */
+	private const STEPS = [
+		2 => '004_s3.sql', 3 => '005_s4.sql', 4 => '006_s5.sql', 5 => '007_s6.sql', 6 => '009_give_up_guard.sql',
+		7 => '010_vec_failure.sql', 8 => '011_snapshot_capped.sql', 9 => '012_server_encrypted.sql', 10 => '013_low_disk.sql',
+		11 => '014_folded_stopwords.sql', 12 => '015_snapshot_notice.sql', 13 => '016_scope_rule_unique.sql', 14 => '017_skip_purge.sql',
+	];
 
 	/** @return list<string> */
 	public static function statements(string $sql): array {
@@ -48,69 +56,24 @@ final class SqlScript {
 		return $all;
 	}
 
-	/** @return list<string> what an instance at schema_ver 1 needs: the S3 step alone (it is idempotent) */
-	public static function upgradeToV2(): array {
-		return self::load('004_s3.sql');
+	/** @return list<string> what an instance at schema_ver $ver - 1 needs: that version's step alone (it is idempotent) */
+	public static function upgradeStep(int $ver): array {
+		return self::load(self::STEPS[$ver] ?? throw new RuntimeException('No upgrade step to schema ' . $ver));
 	}
 
-	/** @return list<string> what an instance at schema_ver 2 needs: the S4 step alone (it is idempotent) */
-	public static function upgradeToV3(): array {
-		return self::load('005_s4.sql');
-	}
-
-	/** @return list<string> what an instance at schema_ver 3 needs: the S5 step alone (it is idempotent) */
-	public static function upgradeToV4(): array {
-		return self::load('006_s5.sql');
-	}
-
-	/** @return list<string> what an instance at schema_ver 4 needs: the S6 step alone (it is idempotent) */
-	public static function upgradeToV5(): array {
-		return self::load('007_s6.sql');
-	}
-
-	/** @return list<string> what an instance at schema_ver 5 needs: the give-up guard step alone (it is idempotent) */
-	public static function upgradeToV6(): array {
-		return self::load('009_give_up_guard.sql');
-	}
-
-	/** @return list<string> what an instance at schema_ver 6 needs: the vector failure step alone (it is idempotent) */
-	public static function upgradeToV7(): array {
-		return self::load('010_vec_failure.sql');
-	}
-
-	/** @return list<string> what an instance at schema_ver 7 needs: the snapshot capped flag step alone (it is idempotent) */
-	public static function upgradeToV8(): array {
-		return self::load('011_snapshot_capped.sql');
-	}
-
-	/** @return list<string> what an instance at schema_ver 8 needs: the server_encrypted step alone (it is idempotent) */
-	public static function upgradeToV9(): array {
-		return self::load('012_server_encrypted.sql');
-	}
-
-	/** @return list<string> what an instance at schema_ver 9 needs: the low-disk note step alone (it is idempotent) */
-	public static function upgradeToV10(): array {
-		return self::load('013_low_disk.sql');
-	}
-
-	/** @return list<string> what an instance at schema_ver 10 needs: the folded stop-word step alone (it is idempotent) */
-	public static function upgradeToV11(): array {
-		return self::load('014_folded_stopwords.sql');
-	}
-
-	/** @return list<string> what an instance at schema_ver 11 needs: the snapshot notice code step alone (it is idempotent) */
-	public static function upgradeToV12(): array {
-		return self::load('015_snapshot_notice.sql');
-	}
-
-	/** @return list<string> what an instance at schema_ver 12 needs: the scope rule unique step alone (it is idempotent) */
-	public static function upgradeToV13(): array {
-		return self::load('016_scope_rule_unique.sql');
-	}
-
-	/** @return list<string> what an instance at schema_ver 13 needs: the skip purge step alone (it is idempotent) */
-	public static function upgradeToV14(): array {
-		return self::load('017_skip_purge.sql');
+	/**
+	 * Brings an instance up to schema $target, one atomic step per schema version. Does nothing without schema_meta (the
+	 * first migration creates it) or at a schema_ver of $target or more.
+	 */
+	public static function upgradeTo(IDBConnection $db, IOutput $output, int $target): void {
+		$current = $db->executeQuery('SELECT schema_ver FROM aps_search.schema_meta')->fetchOne();
+		if ($current === false || (int)$current >= $target) {
+			return;
+		}
+		for ($ver = (int)$current + 1; $ver <= $target; $ver++) {
+			self::runAtomically($db, self::upgradeStep($ver));
+		}
+		$output->info('aps_search upgraded to schema ' . $target);
 	}
 
 	/**

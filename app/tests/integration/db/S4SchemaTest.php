@@ -132,14 +132,14 @@ class S4SchemaTest extends DbTestCase {
 					$app->exec($st);
 				}
 			}
-			foreach (SqlScript::upgradeToV2() as $st) {
+			foreach (SqlScript::upgradeStep(2) as $st) {
 				$app->exec($st);
 			}
 			$this->assertSame(2, (int)$app->query('SELECT schema_ver FROM aps_search.schema_meta')->fetchColumn());
 			$app->exec("INSERT INTO aps_search.file_state (file_id, etag, text_state) VALUES (1, 'e', 'indexed')");
 			$app->exec("INSERT INTO aps_search.file_meta (file_id, name) VALUES (1, 'a.pdf')");
 			foreach ([1, 2] as $_) {
-				foreach (SqlScript::upgradeToV3() as $st) {
+				foreach (SqlScript::upgradeStep(3) as $st) {
 					$app->exec($st);
 				}
 			}
