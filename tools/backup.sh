@@ -35,7 +35,6 @@ have=$(psql -qAt -c "select 1 from pg_namespace where nspname = 'aps_search'") |
 BD_BACKUP_PASS=$(openssl dgst -sha256 -r < "$KEY" | cut -d' ' -f1)
 export BD_BACKUP_PASS
 BD_BACKUP_MAC=$( { printf 'mac:'; cat "$KEY"; } | openssl dgst -sha256 -r | cut -d' ' -f1)   # a second secret derived from the key file, never the passphrase itself
-export BD_BACKUP_MAC
 START=$(date +%s)
 umask 077
 # Every file is written under a .part name and renamed together at the end, so a failed run leaves nothing behind.
