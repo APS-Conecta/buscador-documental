@@ -146,8 +146,7 @@ def test_an_ocr_failure_message_carries_the_exit_status_only(tmp_path, monkeypat
         stderr = f"tesseract said: {SENT}"
         stdout = ""
     monkeypatch.setattr(pdfocr.subprocess, "run", lambda *a, **k: R())
-    import ocr
-    with pytest.raises(ocr.OcrFailed) as e:
+    with pytest.raises(pdfocr.OcrFailed) as e:
         pdfocr._ocr_page_once(str(tmp_path / "x.pdf"), False, str(tmp_path))
     assert "4" in str(e.value) and SENT not in str(e.value)
 

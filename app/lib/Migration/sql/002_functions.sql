@@ -159,7 +159,7 @@ BEGIN
 END
 $$;
 -- @@
--- Called by Nextcloud (IndexEraser), never by the worker. One transaction, same lock order as the worker functions (H1, H2).
+-- Never called by the worker; 004_s3.sql redefines it as a wrapper over erase_files. One transaction, same lock order as the worker functions (H1, H2).
 CREATE FUNCTION aps_search.erase_file(p_file_id bigint, p_reason text)
 RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER

@@ -7,6 +7,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- "Buscar similares" on a result card lists up to 5 readable documents near the mean of the file's chunk vectors, with no embedding call; `GET /file/{id}/similar` answers 404 for a file the caller cannot read (#29).
+- "Buscar similares" also in the opened document sidebar, with its own list per document (#217).
+
 ### Fixed
 
 - `tools/restore.sh` refuses a keyed checksum or checksum that it cannot compute, or that is not 64 lowercase hex characters (one trailing newline allowed in the stored file), before it connects to the database (#131).

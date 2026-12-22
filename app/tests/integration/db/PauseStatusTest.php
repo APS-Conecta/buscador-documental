@@ -61,7 +61,7 @@ class PauseStatusTest extends DbTestCase {
 		$app->exec("INSERT INTO aps_search.outbox (file_id, kind, attempts) VALUES (1, 'file', 0), (2, 'file', 5), (3, 'acl', 0)");
 		$app->exec("UPDATE aps_search.file_state SET acl_dirty = true, acl_dirty_since = now() - interval '2 hours' WHERE file_id = 11");
 		$app->exec("INSERT INTO aps_search.reconcile_run (phase, counts, finished_at) VALUES ('done', '{\"missing\": 3}', now())");
-		$snap = (new StatusReport($this->db()))->snapshot();
+		$snap = (new StatusReport($this->db(), new Settings($this->db())))->snapshot();
 		$this->assertSame('opt_in', $snap['mode']);
 		$this->assertFalse($snap['paused']);
 		$this->assertSame(['queued' => 1, 'claimed' => 1], $snap['jobs']);
@@ -73,7 +73,7 @@ class PauseStatusTest extends DbTestCase {
 	}
 
 	public function testStatusOnAnEmptyIndexHasNoBacklogAndNoReconcile(): void {
-		$snap = (new StatusReport($this->db()))->snapshot();
+		$snap = (new StatusReport($this->db(), new Settings($this->db())))->snapshot();
 		$this->assertNull($snap['acl_backlog_seconds']);
 		$this->assertNull($snap['last_reconcile']);
 		$this->assertSame(['pending' => 0, 'parked' => 0], $snap['outbox']);
@@ -92,7 +92,7 @@ class PauseStatusTest extends DbTestCase {
 
 	public function testTheWorkerRecordsAndClearsItsOwnLowDiskPause(): void {
 		$w = $this->worker();
-		$report = fn (): mixed => (new StatusReport($this->db()))->snapshot()['worker_pause'];
+		$report = fn (): mixed => (new StatusReport($this->db(), new Settings($this->db())))->snapshot()['worker_pause'];
 		$this->assertNull($report());
 		$w->exec("SELECT aps_search.worker_note('low_disk')");
 		$this->assertSame('low_disk', $report(), 'the pause reason is a code, never text');
@@ -104,7 +104,7 @@ class PauseStatusTest extends DbTestCase {
 		$this->seedFile(10);
 		$this->worker()->exec("SELECT aps_search.worker_note('low_disk')");
 		$this->assertNotNull($this->claim($this->worker()), 'a healthy worker still claims while another paused itself');
-		$this->assertFalse((new StatusReport($this->db()))->snapshot()['paused']);
+		$this->assertFalse((new StatusReport($this->db(), new Settings($this->db())))->snapshot()['paused']);
 	}
 
 	public function testOnlyTheLowDiskNoteIsAccepted(): void {

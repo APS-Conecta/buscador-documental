@@ -5,7 +5,6 @@ import sys
 
 import extract
 import jobbox
-import ocr
 import pdfocr
 
 OCR_KINDS = (b"%PDF", b"\x89PNG", b"\xff\xd8\xff", b"II*\x00", b"MM\x00*")
@@ -27,9 +26,9 @@ def main(req_path: str, res_path: str) -> None:
             out = {"status": "ok", "pages": pages, "ocr_ver": "extract-1"}
     except extract.Refusal as e:
         out = {"status": "error", "reason": e.reason, "detail": str(e)}
-    except ocr.OcrTimeout:
+    except pdfocr.OcrTimeout:
         out = {"status": "error", "reason": "timeout"}
-    except ocr.OcrFailed:
+    except pdfocr.OcrFailed:
         out = {"status": "error", "reason": "ocr_failed"}
     except Exception as e:                                 # a bug or a hostile shape we did not foresee: terminal, not retried
         out = {"status": "error", "reason": "internal", "detail": type(e).__name__}      # never the message: it can hold document text

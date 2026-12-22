@@ -1,10 +1,10 @@
 # ADR-0012 — OCR policy: per-page classification, TSV confidence on suspicious pages, owner-password PDFs readable
 
 Status: accepted (2026-10-17)
-Affects: `parser/`, `worker/ocr.py`, `page.ocr_conf`, `page.source`, `ocr_ver`, A-QUAL-1, A-SAFE-3
+Affects: `parser/`, `worker/pdfocr.py`, `page.ocr_conf`, `page.source`, `ocr_ver`, A-QUAL-1, A-SAFE-3
 
 ## Context
-S0 measured `--skip-text` keeping fake text layers at CER 0.96-0.97, so one document-wide mode is not enough. The ocrmypdf sidecar carries no confidence. S1's `ocr.py` uses `--skip-text` and stores `ocr_conf = NULL`.
+S0 measured `--skip-text` keeping fake text layers at CER 0.96-0.97, so one document-wide mode is not enough. The ocrmypdf sidecar carries no confidence. S1 used `--skip-text` and stores `ocr_conf = NULL`.
 
 ## Decision
 1. Each PDF page is classified: `native` (plausible text layer, kept, `source = layer`, `ocr_conf = NULL`), `image-only` (OCR, `source = ocr`), or `untrusted layer` (text present but failing cheap plausibility tests: characters per page, letter share, U+FFFD/private-use/control characters, Spanish+English stopword hit rate; re-OCR with `--redo-ocr`, or `--force-ocr` when the layer is visible).

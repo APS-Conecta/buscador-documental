@@ -79,20 +79,9 @@ class EmbedClient {
 		if ($base === null) {
 			throw new ProbeFailed('not_configured');
 		}
+		[$data, $digest] = $this->lookup($base, $model, $timeoutMs);
 		$options = $this->options($timeoutMs);
-		try {
-			$tags = $this->http->newClient()->get($base . '/api/tags', $options);
-			$data = $tags->getStatusCode() === 200 ? json_decode((string)$tags->getBody(), true) : null;
-		} catch (Throwable) {
-			throw new ProbeFailed('unreachable');
-		}
-		$digest = null;
-		foreach (is_array($data) ? ($data['models'] ?? []) : [] as $m) {
-			if (is_array($m) && ($m['name'] ?? null) === $model) {
-				$digest = (string)($m['digest'] ?? '');
-			}
-		}
-		if ($digest === null || $digest === '') {
+		if ($digest === null) {
 			throw new ProbeFailed($data === null ? 'unreachable' : 'model_not_found');
 		}
 		try {
@@ -116,28 +105,46 @@ class EmbedClient {
 	 */
 	public function currentDigest(string $model, int $timeoutMs): string {
 		$base = $this->endpoint() ?? throw new ProbeFailed('not_configured');
+		[$data, $digest] = $this->lookup($base, $model, $timeoutMs);
+		if (!is_array($data)) {
+			throw new ProbeFailed('unreachable');
+		}
+		return $digest ?? throw new ProbeFailed('model_not_found');
+	}
+
+	/**
+	 * The decoded tags answer (null unless a 200 JSON body) and the model's non-empty digest in it, or null.
+	 *
+	 * @return array{0: mixed, 1: ?string}
+	 * @throws ProbeFailed unreachable when the request fails
+	 */
+	private function lookup(string $base, string $model, int $timeoutMs): array {
 		try {
 			$r = $this->http->newClient()->get($base . '/api/tags', $this->options($timeoutMs));
 			$data = $r->getStatusCode() === 200 ? json_decode((string)$r->getBody(), true) : null;
 		} catch (Throwable) {
 			throw new ProbeFailed('unreachable');
 		}
-		if (!is_array($data)) {
-			throw new ProbeFailed('unreachable');
-		}
-		foreach ($data['models'] ?? [] as $m) {
+		foreach (is_array($data) ? ($data['models'] ?? []) : [] as $m) {
 			if (is_array($m) && ($m['name'] ?? null) === $model && ($m['digest'] ?? '') !== '') {
-				return (string)$m['digest'];
+				return [$data, (string)$m['digest']];
 			}
 		}
-		throw new ProbeFailed('model_not_found');
+		return [$data, null];
+	}
+
+	/** Why an address cannot be the embed endpoint: 'scheme' (not an http or https URL), 'credentials' (user name or password in it) or null. */
+	public static function addressFault(string $url): ?string {
+		$parts = parse_url($url);
+		if ($parts === false || !isset($parts['scheme'], $parts['host']) || !in_array(strtolower($parts['scheme']), ['http', 'https'], true)) {
+			return 'scheme';
+		}
+		return isset($parts['user']) || isset($parts['pass']) ? 'credentials' : null;
 	}
 
 	private function endpoint(): ?string {
 		$url = trim($this->config->getValueString(self::APP, 'embed_url', ''));
-		$parts = parse_url($url);
-		if ($parts === false || !isset($parts['scheme'], $parts['host']) || !in_array(strtolower($parts['scheme']), ['http', 'https'], true)
-			|| isset($parts['user']) || isset($parts['pass'])) {
+		if (self::addressFault($url) !== null) {
 			return null;
 		}
 		return rtrim($url, '/');

@@ -21,7 +21,7 @@ use Throwable;
  * to keyword search with a notice and never turn a model outage into an empty list.
  *
  * Result: status ok|too_many|unavailable|invalid_cursor|cursor_expired, message, notice (null or code + Spanish message),
- * hits (same shape as Retrieve), page (from, to, total, capped, size), cursors (first, prev, next, last; null when none).
+ * hits (HitBuilder's detailed shape: file_id, title, path, mtime, owner, uncertain; heading, page_no, snippet when download is allowed), page (from, to, total, capped, size), cursors (first, prev, next, last; null when none).
  *
  * The vector leg reaches the fusion only within a calibrated distance ceiling and band; queries with precision operators
  * (a quoted phrase, a negated term) run the keyword leg alone in hybrid search.
@@ -32,6 +32,8 @@ class Searcher {
 	/** Files the caller can read that page 1 stores, at most. */
 	public const LISTED = 100;
 	public const TIMEOUT_MS = 5000;
+	/** Documents a similarity request lists, at most. */
+	public const SIMILAR = 5;
 	/** A vector hit farther than this cosine distance is no semantic match and never reaches the fusion (calibrated for normalized bge-m3 embeddings). */
 	public const VECTOR_CEILING = 0.42;
 	/** Of the hits under the ceiling, only those within this distance of the best one reach the fusion, so a mediocre tail cannot flood it. */
@@ -119,6 +121,28 @@ class Searcher {
 			$this->logger->error('buscador_documental: search failed (' . get_class($e) . ')');
 			return $this->empty('unavailable', 'La búsqueda no está disponible en este momento.');
 		}
+	}
+
+	/**
+	 * The files the caller can read nearest to the mean of a file's chunk vectors, within the distance ceiling, at most SIMILAR,
+	 * with no embedding computed. Null when the caller cannot read the file.
+	 *
+	 * @return list<array<string, mixed>>|null hits of the same shape as the search's
+	 */
+	public function similar(string $uid, int $fileId): ?array {
+		if ($this->recheck->filter($uid, [$fileId]) === []) {
+			return null;
+		}
+		$gen = $this->vectors->activeProfile()['gen'] ?? null;
+		$centroid = $gen === null ? null : $this->candidates->centroid($fileId, $gen);
+		if ($centroid === null) {
+			return [];
+		}
+		$near = $this->candidates->significado($centroid, $gen, IndexDb::textArray($this->principals->forUser($uid)), new Filters(), self::SIMILAR * 4, false);
+		$near = array_filter($near, static fn (array $h): bool => $h['file_id'] !== $fileId && $h['d'] <= self::VECTOR_CEILING);
+		$ok = $this->recheck->filter($uid, array_column($near, 'file_id'));
+		$kept = array_slice(array_filter($near, static fn (array $h): bool => isset($ok[$h['file_id']])), 0, self::SIMILAR);
+		return $this->hits->build('', [], array_map(static fn (array $h): array => [['chunk_id' => $h['chunk_id'], 'etag' => ''], $ok[$h['file_id']]], $kept), true);   // an empty etag: no snippet
 	}
 
 	/** @return array{0: list<int>, 1: list<int>, 2: ?string, 3: bool} files, chunks, notice code, capped */

@@ -19,6 +19,7 @@ return [
 		['name' => 'file_text#reread', 'url' => '/file/{id}/reread', 'verb' => 'POST', 'requirements' => ['id' => '\d+']],
 		['name' => 'search#search', 'url' => '/search', 'verb' => 'POST'],
 		['name' => 'search#modes', 'url' => '/search/modes', 'verb' => 'GET'],
+		['name' => 'search#similar', 'url' => '/file/{id}/similar', 'verb' => 'GET', 'requirements' => ['id' => '\d+']],
 		['name' => 'worker#meta', 'url' => '/worker/v1/files/{id}/meta', 'verb' => 'GET', 'requirements' => ['id' => '\d+']],
 		['name' => 'worker#content', 'url' => '/worker/v1/files/{id}/content', 'verb' => 'GET', 'requirements' => ['id' => '\d+']],
 	],

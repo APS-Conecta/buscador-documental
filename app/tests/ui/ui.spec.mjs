@@ -188,6 +188,48 @@ for (const [width, height] of [[1280, 800], [1440, 900], [1600, 900]]) {
 	})
 }
 
+test('Buscar similares on a result card lists the neighbors as links', async () => {
+	const page = a.page
+	const tag = `${Date.now()}`
+	const hits = [1, 2].map((n) => ({ file_id: 900000 + n, title: `similar-${tag}-${n}.pdf`, path: `/ui/similar-${tag}-${n}.pdf` }))
+	await page.route('**/file/*/similar', (route) => route.fulfill({ json: { status: 'ok', hits } }))
+	await search(page, WORD)
+	const answered = page.waitForResponse((r) => r.url().includes('/similar'))
+	await page.locator('li.bd-card').first().getByRole('button', { name: 'Buscar similares' }).click()
+	await answered
+	const list = page.locator('li.bd-card').first().getByRole('list', { name: 'Documentos similares' })
+	await expect(list.getByRole('link')).toHaveText(hits.map((h) => h.title))
+	await page.unroute('**/file/*/similar')
+})
+
+test('Buscar similares in the opened document lists the neighbors, and another document gets its own list', async () => {
+	const page = a.page
+	const tag = `${Date.now()}`
+	await page.route('**/file/*/similar', (route) => {
+		const id = route.request().url().match(/file\/(\d+)\/similar/)[1]
+		return route.fulfill({ json: { status: 'ok', hits: [1, 2].map((n) => ({ file_id: 900000 + n, title: `side-${tag}-${id}-${n}.pdf`, path: `/ui/side-${n}.pdf` })) } })
+	})
+	await search(page, WORD)
+	const side = page.locator('.app-sidebar')
+	const similarTitles = async (index) => {
+		const link = page.locator('li.bd-card h2 a').nth(index)
+		const title = (await link.textContent()).trim()
+		await link.click()
+		await expect(side).toContainText(title)
+		const list = side.getByRole('list', { name: 'Documentos similares' })
+		await expect(list).toHaveCount(0)
+		const answered = page.waitForResponse((r) => r.url().includes('/similar'))
+		await side.getByRole('button', { name: 'Buscar similares' }).click()
+		const id = (await answered).url().match(/file\/(\d+)\/similar/)[1]
+		await expect(list.getByRole('link')).toHaveText([1, 2].map((n) => `side-${tag}-${id}-${n}.pdf`))
+		return id
+	}
+	const first = await similarTitles(0)
+	const second = await similarTitles(1)
+	expect(second).not.toBe(first)
+	await page.unroute('**/file/*/similar')
+})
+
 test('reduced motion stops the loading animation', async () => {
 	const page = a.page
 	await page.emulateMedia({ reducedMotion: 'reduce' })

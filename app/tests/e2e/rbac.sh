@@ -67,7 +67,7 @@ sys.exit(0 if j["status"] == "ok" and eval(sys.argv[2]) else 1)
 PY
 	ok "$2"
 }
-HITS1='len(j["hits"]) == 1 and sorted(j["hits"][0]) == ["file_id","heading","page_no","snippet","title"] and j["dropped"] == 0'
+HITS1='len(j["hits"]) == 1 and sorted(j["hits"][0]) == ["file_id","heading","mtime","owner","page_no","path","snippet","title","uncertain"] and j["dropped"] == 0'
 GONE_RECHECK='j["hits"] == [] and j["dropped"] == 1'      # the prefilter returned it and the live recheck dropped it
 GONE_PREFILTER='j["hits"] == [] and j["dropped"] == 0'    # the prefilter never returned it
 

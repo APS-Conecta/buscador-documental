@@ -23,6 +23,7 @@ export const api = {
 	search: (body) => call('POST', '/search', body),
 	folders: () => call('GET', '/folders'),
 	fileText: (id) => call('GET', `/file/${id}/text`),
+	similar: (id) => call('GET', `/file/${id}/similar`),
 	reread: (id) => call('POST', `/file/${id}/reread`),
 	overview: () => call('GET', '/admin/overview'),
 	skipped: (reason, offset) => call('GET', `/admin/skipped?${new URLSearchParams({ ...(reason ? { reason } : {}), offset: String(offset ?? 0) })}`),

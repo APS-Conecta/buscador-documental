@@ -1,7 +1,7 @@
 # ADR-0013 — Level-triggered events, durable state in Postgres, erasure at once
 
 Status: accepted (2026-10-17, S3 design review)
-Affects: `app/lib/Listener/*`, `ProcessOutbox`, `Reconcile`, `IndexEraser`, `outbox`, `tombstone`, `audit_log`, A-SEC-3, A-SEC-6, A-OPS-3
+Affects: `app/lib/Listener/*`, `ProcessOutbox`, `Reconcile`, `Processor`, `outbox`, `tombstone`, `audit_log`, A-SEC-3, A-SEC-6, A-OPS-3
 
 ## Context
 Nextcloud 34 gives incomplete and uneven events (S3 research, verified): a folder move fires one cache event for the root only; user deletion clears the file cache with no per-file events; tag deletion, share updates and groupfolder ACL/grant changes have no typed event; mount events fire only when a user's filesystem is set up. A `QueuedJob` is removed from the job list before it runs and a crashed `TimedJob` stays reserved for 12 hours; job arguments are logged at debug level.

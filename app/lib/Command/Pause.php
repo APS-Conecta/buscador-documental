@@ -7,15 +7,14 @@ declare(strict_types=1);
 namespace OCA\BuscadorDocumental\Command;
 
 use OCA\BuscadorDocumental\Audit\Actor;
-use OCA\BuscadorDocumental\Audit\AuditLog;
-use OCA\BuscadorDocumental\Scope\Settings;
+use OCA\BuscadorDocumental\Ui\AdminActions;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /** Stops new reading and byte serving. Removals, exclusion and erasure always continue (ADR-0013). */
 class Pause extends Command {
-	public function __construct(private Settings $settings, private AuditLog $audit) {
+	public function __construct(private AdminActions $actions) {
 		parent::__construct();
 	}
 
@@ -24,8 +23,7 @@ class Pause extends Command {
 	}
 
 	protected function execute(InputInterface $input, OutputInterface $output): int {
-		$this->settings->setPaused(true);
-		$this->audit->record(Actor::Occ, 'pause', null, ['paused' => true]);
+		$this->actions->pause(Actor::Occ);
 		$output->writeln('paused');
 		return 0;
 	}

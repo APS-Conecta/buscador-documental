@@ -22,6 +22,7 @@
 			<p v-if="message" role="status" class="bd-side__msg">
 				{{ message }}
 			</p>
+			<SimilarDocs :key="hit.file_id" :file-id="hit.file_id" />
 		</div>
 	</NcAppSidebar>
 </template>
@@ -32,6 +33,7 @@ import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import Snippet from './Snippet.vue'
+import SimilarDocs from './SimilarDocs.vue'
 import { api } from '../api.js'
 import { formatDate } from '../lib/format.js'
 import { fileUrl, openLabel } from '../lib/links.js'

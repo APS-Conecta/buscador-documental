@@ -22,6 +22,8 @@ use OCP\IUserSession;
  * documented parameters are read. Responses are never cached (they carry cursors and document snippets).
  */
 class SearchController extends Controller {
+	use NoStoreJson;
+
 	private const PARAMS = ['query', 'mode', 'sort', 'page_size', 'cursor', 'filters'];
 	private const HTTP = ['ok' => Http::STATUS_OK, 'too_many' => Http::STATUS_OK, 'cursor_expired' => Http::STATUS_GONE,
 		'invalid_cursor' => Http::STATUS_BAD_REQUEST, 'unavailable' => Http::STATUS_SERVICE_UNAVAILABLE];
@@ -54,10 +56,10 @@ class SearchController extends Controller {
 		return $this->json(['modes' => $this->searcher->modes()], Http::STATUS_OK);
 	}
 
-	/** @param array<string, mixed> $data */
-	private function json(array $data, int $status): JSONResponse {
-		$response = new JSONResponse($data, $status);
-		$response->addHeader('Cache-Control', 'no-store');
-		return $response;
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 60, period: 60)]
+	public function similar(int $id): JSONResponse {
+		$hits = $this->searcher->similar((string)$this->session->getUser()?->getUID(), $id);
+		return $hits === null ? $this->json(['status' => 'not_found'], Http::STATUS_NOT_FOUND) : $this->json(['status' => 'ok', 'hits' => $hits], Http::STATUS_OK);
 	}
 }

@@ -16,7 +16,7 @@ use OCA\BuscadorDocumental\Status\StatusReport;
 class StatusEtaTest extends DbTestCase {
 	private function report(): StatusReport {
 		$db = new IndexDb($this->connection($this->app()));
-		return new StatusReport($db, new WorkWindow(new Settings($db), new AuditLog($db, new Pseudonyms($db)), $db));
+		return new StatusReport($db, new Settings($db), new WorkWindow(new Settings($db), new AuditLog($db, new Pseudonyms($db)), $db));
 	}
 
 	public function testATransitionToIndexedStampsTheCompletionTimeAndALaterTouchDoesNot(): void {

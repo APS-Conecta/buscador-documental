@@ -5,7 +5,6 @@ import pytest
 
 import extract
 import fixtures as fx
-import ocr
 import parse_job
 import pdfocr
 
