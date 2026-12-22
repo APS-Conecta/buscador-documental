@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Per-page OCR policy (ADR-0012): classify every page, OCR only what needs it, report confidence for OCR'd pages."""
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -126,30 +127,19 @@ def test_upright_sparse_pages_are_not_rotated_by_mistake(tmp_path, lines):
     assert has(out["pages"][0]), out["pages"][0][:200]
 
 
-def test_a_page_with_only_a_page_number_is_ocrd_without_the_skip_marker(tmp_path):
+def test_a_page_with_only_a_page_number_is_ocrd(tmp_path):
     out = pdfocr.run(fx.pdf_text(tmp_path / "num.pdf", text="3", pages=1))
     assert out["source"] == ["ocr"]
-    assert not out["pages"][0].startswith("[OCR skipped")
 
 
-def test_the_skip_marker_is_never_stored_as_text(tmp_path, monkeypatch):
-    calls = []
-    def fake(src, force, workdir, image=False):
-        calls.append(force)
-        return ("[OCR skipped on page(s) 1]" if not force else "texto real"), str(tmp_path / "o.pdf")
-    monkeypatch.setattr(pdfocr, "_ocr_page_once", fake)
-    monkeypatch.setattr(pdfocr, "page_confidence", lambda *a: 50.0)
-    out = pdfocr.run(fx.pdf_text(tmp_path / "x.pdf", text="La paciente fue derivada a nutricion y control", pages=1), layer=[""])
-    assert out["pages"] == ["texto real"] and calls == [False, True]
-
-
-def test_a_ghostscript_timeout_is_an_ocr_timeout(tmp_path, monkeypatch):
+@pytest.mark.parametrize("call", [lambda p: pdfocr.rasterize(p, 0), lambda p: pdfocr.ocr_page(b"png")], ids=["raster", "tesseract"])
+def test_a_tool_timeout_is_an_ocr_timeout(tmp_path, monkeypatch, call):
     import subprocess
     def slow(cmd, *a, **k):
         raise subprocess.TimeoutExpired(cmd, 1)
     monkeypatch.setattr(pdfocr.subprocess, "run", slow)
     with pytest.raises(pdfocr.OcrTimeout):
-        pdfocr.page_confidence(str(tmp_path / "x.pdf"), str(tmp_path))
+        call(str(tmp_path / "x.pdf"))
 
 
 def test_a_scan_wrapped_in_a_form_xobject_is_still_a_scan(tmp_path):
@@ -177,8 +167,7 @@ def test_the_source_pdf_is_opened_once_no_matter_how_many_pages_need_ocr(tmp_pat
     """Issue 16: scan detection and per-page extraction share one pikepdf parse; before, every OCR'd page reopened
     the whole document (O(N^2) on multi-page scans)."""
     import pikepdf
-    monkeypatch.setattr(pdfocr, "ocr_page", lambda *a, **k: ("texto ocr", str(tmp_path / "o.pdf")))
-    monkeypatch.setattr(pdfocr, "page_confidence", lambda *a, **k: 50.0)
+    monkeypatch.setattr(pdfocr, "ocr_page", lambda *a, **k: ("texto ocr", 50.0))
     real_open, opens = pikepdf.open, []
 
     def counting(path, *a, **k):
@@ -197,7 +186,6 @@ def test_a_page_tree_pypdf_counts_one_page_fewer_never_drops_a_page(tmp_path, mo
     trailing pages of the document with no skip reason."""
     import pikepdf
     monkeypatch.setattr(pdfocr, "ocr_page", lambda *a, **k: pytest.fail("native pages are not OCR'd"))
-    monkeypatch.setattr(pdfocr, "page_confidence", lambda *a, **k: 50.0)
     p = fx.pdf_miscounted_kid(tmp_path / "m.pdf")
     with pikepdf.open(p) as pdf:
         n = len(pdf.pages)
@@ -216,57 +204,76 @@ def test_a_layer_that_miscounts_the_pages_is_corrupt_before_any_ocr(tmp_path, mo
         pdfocr.run(fx.pdf_text(tmp_path / "m.pdf", pages=3), layer=layer)
 
 
-def test_each_ocrd_page_frees_its_scratch_before_the_next_page(tmp_path, monkeypatch, scratch):
-    """Issue 47: every OCR'd page's in.pdf, out.pdf, sidecar and PNG stayed until the whole document was done, so a
-    long grey scan ran the parser's 512 MB tmpfs out of space part-way through."""
-    leftovers, calls = [], []
+def test_ocr_writes_no_file_and_rasterises_to_stdout(tmp_path, monkeypatch, scratch):
+    """Every page is rasterised in memory (pdftoppm with no output root writes to stdout) and read through tesseract's stdin: nothing lands
+    in the temp root or beside the source."""
+    import subprocess
+    real, cmds = subprocess.run, []
 
-    def fake_ocr(src, force, workdir, image=False):
-        work = Path(workdir)
-        assert scratch in work.parents
-        leftovers.append(sorted(str(p.relative_to(scratch)) for p in scratch.rglob("*")
-                                if p != work and work not in p.parents and p not in work.parents))
-        calls.append(src)
-        out = work / "out.pdf"
-        out.write_bytes(b"%PDF")
-        (work / "side.txt").write_text("sidecar")
-        return f"texto {len(calls)}", str(out)
+    def spy(cmd, *a, **k):
+        cmds.append(cmd)
+        return real(cmd, *a, **k)
 
-    def fake_confidence(pdf, workdir):
-        assert Path(pdf).is_file() and Path(pdf).parent == Path(workdir)
-        (Path(workdir) / "page.png").write_bytes(b"\x89PNG")
-        return float(len(calls))
-
-    monkeypatch.setattr(pdfocr, "ocr_page", fake_ocr)
-    monkeypatch.setattr(pdfocr, "page_confidence", fake_confidence)
-    pdf = fx.pdf_text(tmp_path / "m.pdf", text="#@!", pages=3)
-    out = pdfocr.run(pdf, layer=["", NATIVE, ""])
-    assert leftovers == [[], []]
-    assert out == {"pages": ["texto 1", NATIVE, "texto 2"], "conf": [1.0, None, 2.0], "source": ["ocr", "layer", "ocr"]}
-    assert list(scratch.iterdir()) == []
+    monkeypatch.setattr(pdfocr.subprocess, "run", spy)
+    path = fx.scan_pdf(tmp_path / "s.pdf")
+    before = sorted(os.listdir(tmp_path))
+    out = pdfocr.run(path)
+    assert has(out["pages"][0]), out["pages"][0][:200]
+    assert [c[0] for c in cmds] == ["pdftoppm", "tesseract"]
+    assert cmds[0][-1] == str(path) and cmds[1][1:3] == ["stdin", "stdout"]
+    assert list(scratch.iterdir()) == [] and sorted(os.listdir(tmp_path)) == before
 
 
-@pytest.mark.parametrize("error", [pdfocr.OcrFailed, pdfocr.OcrTimeout])
-def test_a_failing_page_leaves_no_scratch_behind(tmp_path, monkeypatch, scratch, error):
-    calls = []
+def test_a_scan_is_rasterised_and_read_once_per_page_with_inversion_off(tmp_path, monkeypatch):
+    import subprocess
+    real, cmds = subprocess.run, []
 
-    def fake_ocr(src, force, workdir, image=False):
-        calls.append(src)
-        out = Path(workdir) / "out.pdf"
-        out.write_bytes(b"%PDF")
-        if len(calls) == 2:
-            raise error()
-        return "texto", str(out)
+    def spy(cmd, *a, **k):
+        cmds.append(cmd)
+        return real(cmd, *a, **k)
 
-    def fake_confidence(pdf, workdir):
-        (Path(workdir) / "page.png").write_bytes(b"\x89PNG")
-        return 50.0
+    monkeypatch.setattr(pdfocr.subprocess, "run", spy)
+    pdfocr.run(fx.merge_pdfs(tmp_path / "m.pdf", [fx.scan_pdf(tmp_path / "a.pdf"), fx.scan_pdf(tmp_path / "b.pdf")]))
+    assert [c[0] for c in cmds] == ["pdftoppm", "tesseract", "pdftoppm", "tesseract"]
+    assert all("tessedit_do_invert=0" in c for c in cmds if c[0] == "tesseract")
+    assert [c[c.index("-f") + 1] for c in cmds if c[0] == "pdftoppm"] == ["1", "2"]
 
-    monkeypatch.setattr(pdfocr, "ocr_page", fake_ocr)
-    monkeypatch.setattr(pdfocr, "page_confidence", fake_confidence)
-    with pytest.raises(error):
-        pdfocr.run(fx.pdf_text(tmp_path / "f.pdf", text="#@!", pages=2), layer=["", ""])
-    assert list(scratch.iterdir()) == []
+
+TSV_HEAD = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+
+
+def tsv(*rows):
+    """rows: (block, par, line, conf, text) words; a block-level row and an empty-text word are added as noise."""
+    body = "2\t1\t1\t0\t0\t0\t0\t0\t9\t9\t-1\t\n5\t1\t1\t1\t1\t9\t0\t0\t9\t9\t-1\t\n"
+    return (TSV_HEAD + body + "".join(f"5\t1\t{b}\t{p}\t{ln}\t1\t0\t0\t9\t9\t{c}\t{t}\n" for b, p, ln, c, t in rows)).encode()
+
+
+def test_text_and_confidence_come_from_one_tsv_keeping_lines_and_paragraphs(monkeypatch):
+    rows = [(1, 1, 1, 90, "Informe"), (1, 1, 1, 80, "de"), (1, 1, 2, 70, "laboratorio"), (1, 2, 1, 60, "Hemoglobina"),
+            (2, 1, 1, 50, "Control"), (2, 1, 1, -1, "ruido")]
+    monkeypatch.setattr(pdfocr, "_run", lambda cmd, data=None: tsv(*rows))
+    assert pdfocr.ocr_page(b"png") == ("Informe de\nlaboratorio\n\nHemoglobina\n\nControl ruido", 70.0)
+
+
+def test_a_page_with_no_words_is_empty_text_and_zero_confidence(monkeypatch):
+    monkeypatch.setattr(pdfocr, "_run", lambda cmd, data=None: tsv())
+    assert pdfocr.ocr_page(b"png") == ("", 0.0)
+
+
+def test_a_tool_failure_message_carries_the_exit_status_only(tmp_path):
+    with pytest.raises(pdfocr.OcrFailed) as e:
+        pdfocr.rasterize(str(tmp_path / "missing.pdf"), 0)
+    assert "pdftoppm exit" in str(e.value)
+
+
+@pytest.mark.parametrize("size,expected", [(4999, 4999), (5000, 5000), (5001, 5000), (7000, 5000)])
+def test_the_longest_edge_is_capped(size, expected):
+    import io
+    from PIL import Image
+    raw = io.BytesIO()
+    Image.new("RGB", (size, 40), (255, 255, 255)).save(raw, "PNG")
+    with Image.open(io.BytesIO(pdfocr.normalize(raw.getvalue()))) as img:
+        assert img.mode == "L" and img.size[0] == expected
 
 
 def test_a_page_that_times_out_fails_the_job_as_a_timeout(tmp_path, monkeypatch):
@@ -281,29 +288,15 @@ def test_a_page_that_times_out_fails_the_job_as_a_timeout(tmp_path, monkeypatch)
     lambda p: fx.scan_pdf(p / "s.pdf"),
     lambda p: fx.scan_image().save(p / "s.png") or str(p / "s.png"),
 ], ids=["pdf", "png"])
-def test_a_slow_page_is_read_once_and_never_given_a_shorter_tesseract_limit(tmp_path, monkeypatch, make):
-    """Issue 48: when tesseract's own limit fired first, ocrmypdf exited 0 with a blank page, which was OCR'd again
-    and then stored as empty text with a normal confidence."""
+def test_a_slow_page_is_read_once(tmp_path, monkeypatch, make):
+    """Issue 48: a slow page is read by one tesseract call, never read again and stored as empty text."""
     import os
-    import subprocess
     path = make(tmp_path)
-    bin_dir, log = fx.slow_tesseract(tmp_path, 8)
+    bin_dir, log = fx.slow_tesseract(tmp_path, 1)
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
-    real, calls = subprocess.run, []
-
-    def spy(cmd, *a, **k):
-        if cmd[0] == "ocrmypdf":
-            calls.append((cmd, k["timeout"]))
-        return real(cmd, *a, **k)
-
-    monkeypatch.setattr(pdfocr.subprocess, "run", spy)
     out = pdfocr.run(path)
     assert has(out["pages"][0]), out["pages"][0][:200]
     assert log.read_text().splitlines() == ["ocr"]
-    assert calls
-    for cmd, timeout in calls:
-        assert "--tesseract-timeout" in cmd
-        assert int(cmd[cmd.index("--tesseract-timeout") + 1]) >= timeout
 
 
 def test_ocr_version_changes_with_the_policy(monkeypatch):
@@ -316,7 +309,7 @@ def test_ocr_version_changes_with_the_policy(monkeypatch):
 
 # ---- ocr_ver (issue 101) ----
 @pytest.mark.parametrize("name,value", [
-    ("ROTATE_THRESHOLD", "3.0"),
+    ("MAX_EDGE", 4000),
     ("MIN_CHARS", 6),
     ("MAX_BAD_SHARE", 0.03),
     ("MIN_LETTER_SHARE", 0.6),
@@ -324,7 +317,7 @@ def test_ocr_version_changes_with_the_policy(monkeypatch):
     ("SCAN_PIXELS", 2_000_000),
     ("STOPWORD_CHECK_FROM", 40),
     ("STOPWORDS", pdfocr.STOPWORDS | {"nueva"}),
-], ids=["rotate-threshold", "min-chars", "max-bad-share", "min-letter-share", "min-alnum-share", "scan-pixels",
+], ids=["max-edge", "min-chars", "max-bad-share", "min-letter-share", "min-alnum-share", "scan-pixels",
         "stopword-check-from", "stopwords"])
 def test_ocr_version_changes_with_each_policy_setting(monkeypatch, name, value):
     """Issue 101: ocr_ver is derived from the values the policy uses, so tuning a classification threshold or the
@@ -336,19 +329,19 @@ def test_ocr_version_changes_with_each_policy_setting(monkeypatch, name, value):
     pdfocr.version.cache_clear()
 
 
-def test_ocr_version_changes_with_an_output_affecting_ocrmypdf_flag(monkeypatch):
-    """Issue 101: a flag in the per-page OCR command changes the stored text, so ocr_ver changes with it; the flags
-    come from _ocr_args, the one definition _ocr_page_once runs."""
+@pytest.mark.parametrize("name", ["RASTER_ARGS", "TSV_ARGS"])
+def test_ocr_version_changes_with_an_output_affecting_tool_argument(monkeypatch, name):
+    """Issue 101: the arguments of the one rasterisation and the one tesseract call change the stored text, so ocr_ver
+    digests them."""
     a = pdfocr.version()
-    real = pdfocr._ocr_args
-    monkeypatch.setattr(pdfocr, "_ocr_args", lambda image=False: [*real(image), "--oversample", "300"])
+    monkeypatch.setattr(pdfocr, name, (*getattr(pdfocr, name), "-x"))
     pdfocr.version.cache_clear()
     assert pdfocr.version() != a
     pdfocr.version.cache_clear()
 
 
 def test_a_page_timeout_change_keeps_ocr_version(monkeypatch):
-    """Issue 101: PAGE_TIMEOUT, the source of --tesseract-timeout, is a resource limit, not a policy setting:
+    """Issue 101: PAGE_TIMEOUT is a resource limit, not a policy setting:
     deployments differ in timeouts without getting a different ocr_ver."""
     a = pdfocr.version()
     monkeypatch.setattr(pdfocr, "PAGE_TIMEOUT", 60)
@@ -365,22 +358,22 @@ def test_ocr_version_keeps_the_policy_name_and_the_answer_bound():
     assert len(v) <= 300
 
 
-def test_the_page_ocr_command_is_built_from_the_flag_definition_the_version_digests(tmp_path, monkeypatch):
-    """Issue 101: _ocr_page_once builds its ocrmypdf command from _ocr_args, the same definition version() digests,
-    so the command and ocr_ver cannot drift apart; the resource limits stay outside that definition."""
+def test_the_tesseract_command_is_built_from_the_arguments_the_version_digests(monkeypatch):
+    """Issue 101: the command ocr_page runs uses TSV_ARGS, the same definition version() digests, so the command and
+    ocr_ver cannot drift apart."""
     cmds = []
+    monkeypatch.setattr(pdfocr, "_run", lambda cmd, data=None: cmds.append(cmd) or tsv())
+    pdfocr.ocr_page(b"png")
+    assert cmds == [["tesseract", "stdin", "stdout", *pdfocr.TSV_ARGS]]
 
-    def fake_run(cmd, *a, **k):
-        cmds.append(cmd)
-        return subprocess.CompletedProcess(cmd, 1)     # a nonzero exit stops before the sidecar is read
 
-    monkeypatch.setattr(pdfocr.subprocess, "run", fake_run)
-    with pytest.raises(pdfocr.OcrFailed):
-        pdfocr._ocr_page_once(str(tmp_path / "in.pdf"), True, str(tmp_path), image=True)
-    flags = pdfocr._ocr_args(image=True)
-    assert cmds[0] == ["ocrmypdf", "--sidecar", str(tmp_path / "side.txt"), "--force-ocr", *flags, "--jobs", "1",
-                       "--tesseract-timeout", str(pdfocr.PAGE_TIMEOUT), "-q",
-                       str(tmp_path / "in.pdf"), str(tmp_path / "out.pdf")]
+@pytest.mark.parametrize("make", [
+    lambda p: fx.scan_pdf(p / "s.pdf"),
+    lambda p: fx.scan_image().save(p / "s.png") or str(p / "s.png"),
+], ids=["pdf", "png"])
+def test_a_scan_and_an_image_both_report_real_confidence(tmp_path, make):
+    conf = pdfocr.run(make(tmp_path))["conf"][0]
+    assert conf is not None and 50 < conf <= 100
 
 
 def test_images_are_ocrd_as_one_page(tmp_path):
