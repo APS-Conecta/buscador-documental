@@ -23,10 +23,12 @@ use Throwable;
  *
  * Reads access through the node API (getById) and share objects only, never from the filecache columns.
  * Failure policy: one hit failing drops that hit; the exclusion lookup failing fails the whole recheck closed.
- * Nothing is remembered between calls except the user's folder handle, and nothing from a dropped hit is logged.
+ * The file layer counts as down only while no lookup of this request has completed and every lookup of the call failed.
+ * Nothing is remembered between calls except that and the user's folder handle, and nothing from a dropped hit is logged.
  */
 class Recheck {
 	private int $dropped = 0;
+	private bool $lookupCompleted = false;
 	/** @var array<string, \OCP\Files\Folder> */
 	private array $homes = [];
 
@@ -50,6 +52,7 @@ class Recheck {
 		foreach ($ids as $fileId) {
 			try {
 				$best = $this->bestNode($uid, $fileId);
+				$this->lookupCompleted = true;
 			} catch (Throwable) {
 				$best = null;
 				$errors++;
@@ -61,7 +64,7 @@ class Recheck {
 			$readable[$fileId] = $best;
 		}
 
-		if ($ids !== [] && $errors === count($ids)) {
+		if (!$this->lookupCompleted && $ids !== [] && $errors === count($ids)) {
 			throw new ExclusionUnavailable('The file layer failed for every hit'); // systemic, not per-file: do not report "no results"
 		}
 

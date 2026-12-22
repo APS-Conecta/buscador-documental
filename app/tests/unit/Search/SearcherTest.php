@@ -306,6 +306,23 @@ class SearcherTest extends TestCase {
 		$this->assertSame([...range(77, 100), 102], $this->ids($last), 'file 101 is not stored');
 	}
 
+	public function testALoneFileFailingAfterOthersWereReadDropsOnlyThatHitOnPageOne(): void {
+		$this->rankedList(range(1, 101), [1]);
+		$this->nodes[101] = new \RuntimeException('mount offline');
+		$out = $this->searcher()->search('b', $this->req());
+		$this->assertSame(['ok', 99], [$out['status'], $out['page']['total']]);
+	}
+
+	public function testALoneFileFailingInARefillRoundKeepsTheHitsAlreadyPicked(): void {
+		$this->corpus(51);
+		$p1 = $this->searcher()->search('b', $this->req());
+		$this->nodes[30] = [];                                                  // revoked after page 1 was shown
+		$this->nodes[51] = new \RuntimeException('mount offline');
+		$p2 = $this->searcher()->search('b', $this->req(['cursor' => $p1['cursors']['next']]));
+		$this->assertSame('ok', $p2['status']);
+		$this->assertSame([...range(26, 29), ...range(31, 50)], $this->ids($p2));
+	}
+
 	public function testAListThatReachedTheCapStaysCappedWhenTheRecheckRemovesFiles(): void {
 		$this->rankedList(range(1, 1200), range(51, 1000));                      // B can read only 50 of the first 1 000
 		$out = $this->searcher()->search('b', $this->req());

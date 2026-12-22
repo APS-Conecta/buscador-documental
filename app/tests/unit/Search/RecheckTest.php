@@ -129,6 +129,13 @@ class RecheckTest extends TestCase {
 		$r->filter('b', [10, 11]);
 	}
 
+	public function testALookupFailingAfterAnotherCallReadAFileOnlyDropsThatHit(): void {
+		$r = ScriptedRecheck::make([10 => [$this->node()], 11 => new \RuntimeException('mount offline')], $this->checker());
+		$this->assertSame([10], array_keys($r->filter('b', [10])));
+		$this->assertSame([], $r->filter('b', [11]));
+		$this->assertSame(1, $r->dropped());
+	}
+
 	public function testTagServiceFailureFailsTheWholeRecheckClosed(): void {
 		$r = ScriptedRecheck::make([10 => [$this->node()]], $this->checker([], [[3, 'rag-excluded']], self::TREE, new \RuntimeException('down')));
 		$this->expectException(ExclusionUnavailable::class);

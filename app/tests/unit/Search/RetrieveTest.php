@@ -125,6 +125,22 @@ class RetrieveTest extends TestCase {
 		$this->assertSame([11], array_column($out['hits'], 'file_id'));
 	}
 
+	public function testALaterRoundWhoseOnlyFreshFileFailsKeepsTheEarlierSurvivors(): void {
+		$recheck = ScriptedRecheck::make([10 => [$this->node('a.pdf')], 11 => [], 12 => [], 13 => [], 14 => new \RuntimeException('mount offline')], $this->checker());
+		$rounds = [
+			[['file_id' => 10, 'chunk_id' => 1], ['file_id' => 11, 'chunk_id' => 2], ['file_id' => 12, 'chunk_id' => 3], ['file_id' => 13, 'chunk_id' => 4]],
+			[['file_id' => 14, 'chunk_id' => 5]],
+		];
+		$db = $this->createMock(IndexDb::class);
+		$db->method('withTimeout')->willReturnCallback(static fn (int $ms, callable $work) => $work());
+		$db->method('rows')->willReturnCallback(static function (string $sql) use (&$rounds): array {
+			return str_contains($sql, 'ts_headline') ? [['chunk_id' => 1, 'page_no' => 1, 'heading' => null, 'snippet' => 's']] : (array_shift($rounds) ?? []);
+		});
+		$out = $this->retrieve($db, $recheck)->run('b', 'q', 2);
+		$this->assertSame('ok', $out['status']);
+		$this->assertSame([10], array_column($out['hits'], 'file_id'));
+	}
+
 	public function testStatementTimeoutIsAnExplicitTooManyResult(): void {
 		$out = $this->retrieve($this->db([], [], new \RuntimeException('ERROR: canceling statement due to statement timeout')), ScriptedRecheck::make([], $this->checker()))->run('b', 'de', 10);
 		$this->assertSame('too_many', $out['status']);
