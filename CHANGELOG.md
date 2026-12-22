@@ -9,7 +9,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- "Buscar similares" on a result card and in the document sidebar lists up to 5 readable documents near the mean of the file's chunk vectors, with no embedding call; `GET /file/{id}/similar` answers 404 for a file the caller cannot read (#29).
+- "Buscar similares" on a result card lists up to 5 readable documents near the mean of the file's chunk vectors, with no embedding call; `GET /file/{id}/similar` answers 404 for a file the caller cannot read (#29).
 
 ### Fixed
 
