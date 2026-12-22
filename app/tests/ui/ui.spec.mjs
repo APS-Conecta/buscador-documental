@@ -202,6 +202,31 @@ test('Buscar similares on a result card lists the neighbors as links', async () 
 	await page.unroute('**/file/*/similar')
 })
 
+test('Buscar similares in the opened document lists the neighbors, and another document gets its own list', async () => {
+	const page = a.page
+	const tag = `${Date.now()}`
+	await page.route('**/file/*/similar', (route) => {
+		const id = route.request().url().match(/file\/(\d+)\/similar/)[1]
+		return route.fulfill({ json: { status: 'ok', hits: [1, 2].map((n) => ({ file_id: 900000 + n, title: `side-${tag}-${id}-${n}.pdf`, path: `/ui/side-${n}.pdf` })) } })
+	})
+	await search(page, WORD)
+	const side = page.locator('.app-sidebar')
+	const similarTitles = async (index) => {
+		await page.locator('li.bd-card h2 a').nth(index).click()
+		const answered = page.waitForResponse((r) => r.url().includes('/similar'))
+		await side.getByRole('button', { name: 'Buscar similares' }).click()
+		const url = (await answered).url()
+		const titles = await side.getByRole('list', { name: 'Documentos similares' }).getByRole('link').allTextContents()
+		return { id: url.match(/file\/(\d+)\/similar/)[1], titles: titles.map((t) => t.trim()) }
+	}
+	const first = await similarTitles(0)
+	expect(first.titles).toEqual([1, 2].map((n) => `side-${tag}-${first.id}-${n}.pdf`))
+	const second = await similarTitles(1)
+	expect(second.id).not.toBe(first.id)
+	expect(second.titles).toEqual([1, 2].map((n) => `side-${tag}-${second.id}-${n}.pdf`))
+	await page.unroute('**/file/*/similar')
+})
+
 test('reduced motion stops the loading animation', async () => {
 	const page = a.page
 	await page.emulateMedia({ reducedMotion: 'reduce' })
