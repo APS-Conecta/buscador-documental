@@ -13,7 +13,13 @@ trap '$C logs --no-color web nextcloud proxy > "${BD_412_LOGS:-/tmp/bd-412.log}"
 
 $C up -d --quiet-pull --wait db
 $C up -d --quiet-pull nextcloud
-until $OCC status 2>/dev/null | grep -q 'installed: true'; do sleep 5; done
+# Give up after INSTALL_DEADLINE seconds so a Nextcloud that never installs fails the target instead of hanging it.
+INSTALL_DEADLINE=${BD_412_INSTALL_DEADLINE:-600}
+SECONDS=0
+until $OCC status 2>/dev/null | grep -q 'installed: true'; do
+  if [ "$SECONDS" -ge "$INSTALL_DEADLINE" ]; then echo "chain-412: Nextcloud did not report 'installed: true' within ${INSTALL_DEADLINE}s" >&2; exit 1; fi
+  sleep 5
+done
 $C up -d --quiet-pull web proxy
 $OCC app:enable buscador_documental >/dev/null
 $OCC config:system:set trusted_domains 1 --value=web >/dev/null
