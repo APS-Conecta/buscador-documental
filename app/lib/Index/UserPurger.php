@@ -92,7 +92,7 @@ class UserPurger {
 			if ($ids === []) {
 				return $total;
 			}
-			$this->db->rows('SELECT aps_search.purge_files(?::bigint[])', ['{' . implode(',', $ids) . '}']);
+			$this->db->rows('SELECT aps_search.purge_files(?::bigint[])', [IndexDb::intArray($ids)]);
 			$total += count($ids);
 		}
 	}
