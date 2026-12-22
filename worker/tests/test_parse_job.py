@@ -87,10 +87,9 @@ def test_the_ocr_time_is_announced_before_ocr_starts(tmp_path, monkeypatch):
     def first_ocr(*a, **k):
         if not seen:
             seen.append(sidecar.read_text() if sidecar.exists() else None)
-        return "texto reconocido", str(tmp_path / "o.pdf")
+        return "texto reconocido", 50.0
 
     monkeypatch.setattr(pdfocr, "ocr_page", first_ocr)
-    monkeypatch.setattr(pdfocr, "page_confidence", lambda *a, **k: 50.0)
     out = run(tmp_path, pdf)
     assert out["source"] == ["layer", "ocr", "ocr"]
     assert seen == [str(2 * pdfocr.OCR_PAGE_SECONDS)]
@@ -111,7 +110,7 @@ def test_a_page_past_the_page_timeout_fails_the_file_as_timeout(tmp_path, monkey
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
     monkeypatch.setattr(pdfocr, "PAGE_TIMEOUT", 4)
     assert run(tmp_path, path) == {"status": "error", "reason": "timeout"}
-    assert len(log.read_text().splitlines()) <= 1      # 0 when ocrmypdf's start-up alone outlasts the limit
+    assert len(log.read_text().splitlines()) <= 1
 
 
 @SCANS

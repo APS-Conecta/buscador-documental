@@ -37,7 +37,7 @@ compose.yaml            pila de pruebas bd-s1: Nextcloud 34, PostgreSQL 18 y el 
 
 - Nextcloud 34, PHP 8.2 a 8.5 y PostgreSQL 18 o posterior, que declara `app/appinfo/info.xml`.
 - En PostgreSQL, la extensión `unaccent` y, para la búsqueda por significado, `vector` (pgvector 0.8 o posterior); la pila de pruebas usa pgvector 0.8.7 (`compose.yaml`).
-- El proceso de lectura corre en Docker con la imagen de `worker/Dockerfile`: Python 3.12, Tesseract con los idiomas español e inglés y OCRmyPDF.
+- El proceso de lectura corre en Docker con la imagen de `worker/Dockerfile`: Python 3.12, Tesseract con los idiomas español e inglés y Poppler (pdftoppm).
 - La búsqueda por significado necesita un servidor Ollama con uno de los modelos de `app/lib/Search/profiles.json`: `bge-m3:567m` o `qwen3-embedding:0.6b`.
 - Para instalar a mano: `curl`, `signify-openbsd` (en otras distribuciones, `signify`), `sha256sum` y `tar`.
 - Para desarrollar: Git, Docker con Compose, GNU Make, Bash y Python 3. PHP 8.2 (`app/Dockerfile.test`), Node.js 24 (`app/Dockerfile.node`) y Python 3.12 (`worker/Dockerfile`) corren dentro de contenedores.

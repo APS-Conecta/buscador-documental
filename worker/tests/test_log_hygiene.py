@@ -143,11 +143,11 @@ def test_parserd_imports_nothing_that_reaches_the_app():
 def test_an_ocr_failure_message_carries_the_exit_status_only(tmp_path, monkeypatch):
     class R:
         returncode = 4
-        stderr = f"tesseract said: {SENT}"
-        stdout = ""
+        stderr = f"tesseract said: {SENT}".encode()
+        stdout = b""
     monkeypatch.setattr(pdfocr.subprocess, "run", lambda *a, **k: R())
     with pytest.raises(pdfocr.OcrFailed) as e:
-        pdfocr._ocr_page_once(str(tmp_path / "x.pdf"), False, str(tmp_path))
+        pdfocr.rasterize(str(tmp_path / "x.pdf"), 0)
     assert "4" in str(e.value) and SENT not in str(e.value)
 
 

@@ -10,8 +10,8 @@ Buscador Documental is AGPL-3.0-or-later (see `LICENSE`). It uses, and does not 
 | PostgreSQL 18 | index database | PostgreSQL Licence |
 | pgvector | vector index | PostgreSQL Licence |
 | Tesseract OCR, `tesseract-ocr-spa`, `tesseract-ocr-eng` | reading scanned documents | Apache-2.0 |
-| OCRmyPDF, Ghostscript, unpaper | PDF preparation for OCR | MPL-2.0, AGPL-3.0, GPL-2.0 (separate processes in the worker image) |
-| pypdf, pikepdf, openpyxl, defusedxml, PyYAML, requests, psycopg | document parsing and worker | BSD-3-Clause, MPL-2.0, MIT, PSF |
+| Poppler (pdftoppm) | PDF rasterisation for OCR | GPL-2.0-or-later (separate process in the worker image) |
+| pypdf, pikepdf, Pillow, openpyxl, defusedxml, PyYAML, requests, psycopg | document parsing and worker | BSD-3-Clause, MPL-2.0, MIT, PSF, HPND |
 | Ollama (administrator's own endpoint) | optional meaning search | MIT |
 | `bge-m3` (BAAI) and `qwen3-embedding` (Alibaba) models | optional meaning search, downloaded by the administrator's Ollama, not shipped | MIT / Apache-2.0 |
 | Symfony Console, PHPUnit, Playwright, axe-core, Vitest | development and tests only, not in the release tarball | MIT, BSD-3-Clause, Apache-2.0, MPL-2.0 |
