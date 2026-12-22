@@ -39,11 +39,11 @@ class ProfileManager {
 	 */
 	public function set(string $profileId, string $url, ?string $token): array {
 		$profile = $this->catalog->find($profileId) ?? throw new ProfileException("Unknown profile '$profileId'. Known: " . implode(', ', array_keys($this->catalog->all())));
-		$parts = parse_url($url);
-		if ($parts === false || !isset($parts['scheme'], $parts['host']) || !in_array(strtolower($parts['scheme']), ['http', 'https'], true)) {
+		$fault = EmbedClient::addressFault($url);
+		if ($fault === 'scheme') {
 			throw new ProfileException('The address must be an http or https URL.');
 		}
-		if (isset($parts['user']) || isset($parts['pass'])) {
+		if ($fault === 'credentials') {
 			throw new ProfileException('The address must not carry a user name or password: use the token option.');
 		}
 		if ($this->db->rows("SELECT 1 FROM pg_extension WHERE extname = 'vector'") === []) {
@@ -81,6 +81,7 @@ class ProfileManager {
 		}
 		$this->settings->set('vec_coverage_' . $gen, '0.0000');
 		$this->audit->record(Actor::Occ, 'profile.set', null, ['gen' => $gen, 'profile' => $profile['id']]);
+		$parts = parse_url($url);
 		$host = strtolower(trim((string)$parts['host'], '[]'));
 		$loopback = in_array($host, ['localhost', '127.0.0.1', '::1'], true);
 		$sameNetworkName = !str_contains($host, '.') && !str_contains($host, ':');       // a service name such as `ollama`

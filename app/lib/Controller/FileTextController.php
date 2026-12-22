@@ -19,6 +19,8 @@ use OCP\IUserSession;
 
 /** Recognised text of one file for the Files sidebar tab. "Not found" is the answer for unreadable, excluded and unknown files alike. */
 class FileTextController extends Controller {
+	use NoStoreJson;
+
 	public function __construct(IRequest $request, private IUserSession $session, private FileText $text, private FolderList $folders) {
 		parent::__construct('buscador_documental', $request);
 	}
@@ -63,12 +65,5 @@ class FileTextController extends Controller {
 			return $this->json(['status' => 'unavailable'], Http::STATUS_SERVICE_UNAVAILABLE);
 		}
 		return $queued ? $this->json(['status' => 'queued']) : $this->json(['status' => 'forbidden'], Http::STATUS_FORBIDDEN);
-	}
-
-	/** @param array<string, mixed> $data */
-	private function json(array $data, int $status = Http::STATUS_OK): JSONResponse {
-		$r = new JSONResponse($data, $status);
-		$r->addHeader('Cache-Control', 'no-store');
-		return $r;
 	}
 }

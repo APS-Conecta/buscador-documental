@@ -112,8 +112,8 @@ class ProfileManagerTest extends DbTestCase {
 	public function testBadSetupsAreRefusedAndLeaveNothingBehind(): void {
 		$m = $this->manager();
 		$this->refuses(fn () => $m->set('no-such', 'http://ollama:11434', null), 'Unknown profile');
-		$this->refuses(fn () => $m->set('bge-m3', 'ftp://x', null), 'http or https');
-		$this->refuses(fn () => $m->set('bge-m3', 'http://u:p@host', null), 'user name or password');
+		$this->refuses(fn () => $m->set('bge-m3', 'ftp://x', null), 'The address must be an http or https URL.');
+		$this->refuses(fn () => $m->set('bge-m3', 'http://u:p@host', null), 'The address must not carry a user name or password: use the token option.');
 		$this->probe = new ProbeFailed('model_not_found');
 		$this->refuses(fn () => $m->set('bge-m3', 'http://ollama:11434', 'tok'), 'ollama pull bge-m3:567m');
 		$this->probe = new ProbeFailed('unreachable');

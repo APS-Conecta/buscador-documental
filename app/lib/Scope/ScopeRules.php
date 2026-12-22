@@ -13,7 +13,7 @@ use OCA\BuscadorDocumental\Db\IndexDb;
 
 /** The administrator's inclusion rules (ADR-0006, FRD 2026-10-17): folder subtrees and "all team folders". */
 class ScopeRules {
-	public function __construct(private IndexDb $db, private AuditLog $audit, private Pseudonyms $pseudonyms) {
+	public function __construct(private IndexDb $db, private AuditLog $audit, private Pseudonyms $pseudonyms, private Settings $settings) {
 	}
 
 	/** @return list<array{id: int, kind: string, file_id: ?int}> */
@@ -34,7 +34,7 @@ class ScopeRules {
 				$groupfolders = true;
 			}
 		}
-		return new ScopeSet((new Settings($this->db))->scopeMode(), $folders, $groupfolders);
+		return new ScopeSet($this->settings->scopeMode(), $folders, $groupfolders);
 	}
 
 	public function addFolder(int $fileId, Actor|string $actor): int {
@@ -51,7 +51,7 @@ class ScopeRules {
 			return false;
 		}
 		$this->audit->record($actor, 'scope.remove', null, ['rule_id' => $id, 'kind' => (string)$rows[0]['kind']]);
-		(new Settings($this->db))->requestEvaluation();
+		$this->settings->requestEvaluation();
 		return true;
 	}
 
@@ -59,7 +59,7 @@ class ScopeRules {
 	public function fingerprint(): string {
 		$parts = array_map(static fn (array $r): string => $r['kind'] . ':' . ($r['file_id'] ?? ''), $this->all());
 		sort($parts);
-		return md5((new Settings($this->db))->scopeMode() . '|' . implode(',', $parts));
+		return md5($this->settings->scopeMode() . '|' . implode(',', $parts));
 	}
 
 	private function add(string $kind, ?int $fileId, Actor|string $actor): int {
@@ -78,7 +78,7 @@ class ScopeRules {
 		}
 		$id = (int)$inserted[0]['id'];
 		$this->audit->record($actor, 'scope.add', null, ['rule_id' => $id, 'kind' => $kind]);
-		(new Settings($this->db))->requestEvaluation();
+		$this->settings->requestEvaluation();
 		return $id;
 	}
 }

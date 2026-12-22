@@ -24,6 +24,8 @@ use OCP\IUserSession;
  * which shows a name only for files the administrator could open anyway.
  */
 class AdminController extends Controller {
+	use NoStoreJson;
+
 	public function __construct(
 		IRequest $request,
 		private IUserSession $session,
@@ -88,12 +90,5 @@ class AdminController extends Controller {
 
 	private function uid(): string {
 		return $this->session->getUser()?->getUID() ?? '';
-	}
-
-	/** @param array<string, mixed> $data */
-	private function json(array $data, int $status = Http::STATUS_OK): JSONResponse {
-		$r = new JSONResponse($data, $status);
-		$r->addHeader('Cache-Control', 'no-store');
-		return $r;
 	}
 }

@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace OCA\BuscadorDocumental\Ui;
 
+use OCA\BuscadorDocumental\Audit\Actor;
 use OCA\BuscadorDocumental\Audit\AuditLog;
 use OCA\BuscadorDocumental\Db\IndexDb;
 use OCA\BuscadorDocumental\Scope\ScopeRules;
@@ -28,12 +29,12 @@ class AdminActions {
 	) {
 	}
 
-	public function pause(string $actorUid): void {
+	public function pause(Actor|string $actorUid): void {
 		$this->settings->setPaused(true);
 		$this->audit->record($actorUid, 'pause', null, ['paused' => true]);
 	}
 
-	public function resume(string $actorUid): void {
+	public function resume(Actor|string $actorUid): void {
 		$this->settings->setPaused(false);
 		$this->audit->record($actorUid, 'resume', null, ['paused' => false]);
 	}

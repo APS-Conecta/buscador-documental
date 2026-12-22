@@ -77,7 +77,7 @@ class ReconcileTest extends DbTestCase {
 		}
 		$db = new IndexDb($counting);
 		$pseudonyms = new Pseudonyms($db);
-		$rules = new ScopeRules($db, new AuditLog($db, $pseudonyms), $pseudonyms);
+		$rules = new ScopeRules($db, new AuditLog($db, $pseudonyms), $pseudonyms, new Settings($db));
 		foreach ($folderRules as $f) {
 			$rules->addFolder($f, 'occ');
 		}
