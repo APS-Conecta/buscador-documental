@@ -34,7 +34,7 @@ index_it() {
 	$C --profile worker run --rm --no-deps -T worker python3 main.py --once >/dev/null
 	[ "$($PSQL -c "select text_state from aps_search.file_state where file_id=$FID")" = indexed ] || die "file not indexed"
 }
-FULL='sorted(j["hits"][0].keys()) == ["file_id","heading","page_no","snippet","title"] and j["hits"][0]["file_id"] == FID and "<mark>" in j["hits"][0]["snippet"] and j["hits"][0]["title"] == "scan.pdf"'
+FULL='sorted(j["hits"][0].keys()) == ["file_id","heading","mtime","owner","page_no","path","snippet","title","uncertain"] and j["hits"][0]["file_id"] == FID and "<mark>" in j["hits"][0]["snippet"] and j["hits"][0]["title"] == "scan.pdf"'
 
 echo "== setup"
 $C up -d --build --wait
@@ -77,7 +77,7 @@ check "$(search canary_b)" "B no longer finds it: SQL returned the id, recheck d
 echo "== 4. download-disabled share (M2)"
 $CTL share canary_a top/mid/scan.pdf user canary_c nodownload
 $CTL acl "$FID" >/dev/null
-check "$(search canary_c)" "C gets the title only, full JSON" 'j["hits"] == [{"file_id": FID, "title": "scan.pdf"}] and j["dropped"] == 0'
+check "$(search canary_c)" "C gets the title only, full JSON" 'len(j["hits"]) == 1 and sorted(j["hits"][0].keys()) == ["file_id","mtime","owner","path","title","uncertain"] and j["hits"][0]["file_id"] == FID and j["dropped"] == 0'
 $CTL unshare canary_a top/mid/scan.pdf canary_c
 
 echo "== 6. removed from the group (M3/M7 carry)"
