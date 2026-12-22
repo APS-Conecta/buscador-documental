@@ -212,18 +212,21 @@ test('Buscar similares in the opened document lists the neighbors, and another d
 	await search(page, WORD)
 	const side = page.locator('.app-sidebar')
 	const similarTitles = async (index) => {
-		await page.locator('li.bd-card h2 a').nth(index).click()
+		const link = page.locator('li.bd-card h2 a').nth(index)
+		const title = (await link.textContent()).trim()
+		await link.click()
+		await expect(side).toContainText(title)
+		const list = side.getByRole('list', { name: 'Documentos similares' })
+		await expect(list).toHaveCount(0)
 		const answered = page.waitForResponse((r) => r.url().includes('/similar'))
 		await side.getByRole('button', { name: 'Buscar similares' }).click()
-		const url = (await answered).url()
-		const titles = await side.getByRole('list', { name: 'Documentos similares' }).getByRole('link').allTextContents()
-		return { id: url.match(/file\/(\d+)\/similar/)[1], titles: titles.map((t) => t.trim()) }
+		const id = (await answered).url().match(/file\/(\d+)\/similar/)[1]
+		await expect(list.getByRole('link')).toHaveText([1, 2].map((n) => `side-${tag}-${id}-${n}.pdf`))
+		return id
 	}
 	const first = await similarTitles(0)
-	expect(first.titles).toEqual([1, 2].map((n) => `side-${tag}-${first.id}-${n}.pdf`))
 	const second = await similarTitles(1)
-	expect(second.id).not.toBe(first.id)
-	expect(second.titles).toEqual([1, 2].map((n) => `side-${tag}-${second.id}-${n}.pdf`))
+	expect(second).not.toBe(first)
 	await page.unroute('**/file/*/similar')
 })
 
