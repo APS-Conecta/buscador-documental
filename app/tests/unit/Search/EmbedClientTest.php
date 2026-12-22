@@ -23,7 +23,7 @@ class EmbedClientTest extends TestCase {
 	/** @var list<string> */
 	private array $logged = [];
 
-	private function response(int $status, array $body): IResponse {
+	private function response(int $status, mixed $body): IResponse {
 		$r = $this->createMock(IResponse::class);
 		$r->method('getStatusCode')->willReturn($status);
 		$r->method('getBody')->willReturn(json_encode($body));
@@ -167,6 +167,25 @@ class EmbedClientTest extends TestCase {
 		$this->assertSame('model_not_found', $this->reasonOf($missing));
 		$bad = $this->client(fn (string $m): IResponse => $m === 'get' ? $this->response(200, ['models' => [['name' => 'bge-m3:567m', 'digest' => 'sha256:abc']]]) : $this->response(200, ['embeddings' => 'x']));
 		$this->assertSame('bad_answer', $this->reasonOf($bad));
+	}
+
+	/** @dataProvider tagsAnswers */
+	public function testInspectAndCurrentDigestReadTheSameTagsAnswer(mixed $tags, string $inspectReason, string $digestReason): void {
+		$answer = fn (string $m): IResponse => $this->response(200, $tags);
+		$this->assertSame($inspectReason, $this->reasonOf($this->client($answer)));
+		try {
+			$this->client($answer)->currentDigest('bge-m3:567m', 3000);
+			$this->fail('should have failed');
+		} catch (\OCA\BuscadorDocumental\Search\ProbeFailed $e) {
+			$this->assertSame($digestReason, $e->reason);
+		}
+	}
+
+	public static function tagsAnswers(): array {
+		return [
+			'a body that is not an array' => ['x', 'model_not_found', 'unreachable'],
+			'no models listed' => [['models' => []], 'model_not_found', 'model_not_found'],
+		];
 	}
 
 	private function reasonOf(EmbedClient $c): string {

@@ -152,11 +152,7 @@ class UiServicesTest extends DbTestCase {
 	}
 
 	private function actions(): AdminActions {
-		$db = $this->db();
-		$groups = $this->createMock(IGroupManager::class);
-		$pseudonyms = new Pseudonyms($db);
-		$audit = new AuditLog($db, $pseudonyms);
-		return new AdminActions($db, new Settings($db), new ScopeRules($db, $audit, $pseudonyms, new Settings($db)), $audit, new Reindexer($db), $this->recheck());
+		return $this->adminActions($this->db(), $this->recheck());
 	}
 
 	public function testPauseResumeAndTheNoticeAreAuditedAndTakeEffect(): void {

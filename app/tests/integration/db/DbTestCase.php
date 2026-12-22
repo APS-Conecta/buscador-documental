@@ -14,6 +14,9 @@ use OCA\BuscadorDocumental\Ops\Throttle;
 use OCA\BuscadorDocumental\Scope\ScopeRules;
 use OCA\BuscadorDocumental\Scope\Settings;
 use OCA\BuscadorDocumental\Search\CandidateQuery;
+use OCA\BuscadorDocumental\Search\Recheck;
+use OCA\BuscadorDocumental\Status\Reindexer;
+use OCA\BuscadorDocumental\Ui\AdminActions;
 use OCA\BuscadorDocumental\Worker\ClaimGuard;
 use OCP\DB\IResult;
 use OCP\IDBConnection;
@@ -99,6 +102,11 @@ SQL);
 	protected function rules(IndexDb $db): ScopeRules {
 		$pseudonyms = new Pseudonyms($db);
 		return new ScopeRules($db, new AuditLog($db, $pseudonyms), $pseudonyms, new Settings($db));
+	}
+
+	/** AdminActions wired as the app wires it, over the same IndexDb as the rules it uses. */
+	protected function adminActions(IndexDb $db, Recheck $recheck): AdminActions {
+		return new AdminActions($db, new Settings($db), $this->rules($db), new AuditLog($db, new Pseudonyms($db)), new Reindexer($db), $recheck);
 	}
 
 	/** The OID of generation 1's HNSW index, or null: a rebuild changes it. */

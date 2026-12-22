@@ -47,9 +47,7 @@ class CommandActorTest extends DbTestCase {
 	}
 
 	private function actions(): AdminActions {
-		$settings = new Settings($this->db);
-		$rules = new ScopeRules($this->db, $this->audit(), $this->pseudonyms, $settings);
-		return new AdminActions($this->db, $settings, $rules, $this->audit(), new Reindexer($this->db), $this->createMock(Recheck::class));
+		return $this->adminActions($this->db, $this->createMock(Recheck::class));
 	}
 
 	public function testPauseIsAuditedAsOcc(): void {
