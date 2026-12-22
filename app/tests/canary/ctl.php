@@ -19,9 +19,8 @@ declare(strict_types=1);
  */
 
 use OCA\BuscadorDocumental\Acl\PrincipalWriter;
-use OCA\BuscadorDocumental\Index\IndexEraser;
+use OCA\BuscadorDocumental\Db\IndexDb;
 use OCA\BuscadorDocumental\Search\Recheck;
-use OCA\BuscadorDocumental\Search\Retrieve;
 use OCP\Files\IRootFolder;
 use OCP\IGroupManager;
 use OCP\IUserManager;
@@ -106,7 +105,7 @@ switch ($cmd) {
 		break;
 
 	case 'erase':
-		Server::get(IndexEraser::class)->erase((int)$argv[2], $argv[3] ?? 'excluded');
+		Server::get(IndexDb::class)->rows('SELECT aps_search.erase_files(ARRAY[?]::bigint[], ?)', [(int)$argv[2], $argv[3] ?? 'excluded']);
 		break;
 
 	case 'api':
@@ -121,7 +120,7 @@ switch ($cmd) {
 		break;
 
 	case 'search':
-		$out = Server::get(Retrieve::class)->run($argv[2], $argv[3], 10);
+		$out = Server::get(\OCA\BuscadorDocumental\Search\Searcher::class)->search($argv[2], \OCA\BuscadorDocumental\Search\SearchRequest::fromArray(['query' => $argv[3]]));
 		$out['dropped'] = Server::get(Recheck::class)->dropped();
 		echo json_encode($out, JSON_UNESCAPED_UNICODE), "\n";
 		break;

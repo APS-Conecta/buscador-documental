@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 import fixtures as fx
-import ocr
 import pdfocr
 
 KEY = "hemoglobina glicosilada"
@@ -146,11 +145,10 @@ def test_the_skip_marker_is_never_stored_as_text(tmp_path, monkeypatch):
 
 def test_a_ghostscript_timeout_is_an_ocr_timeout(tmp_path, monkeypatch):
     import subprocess
-    import ocr
     def slow(cmd, *a, **k):
         raise subprocess.TimeoutExpired(cmd, 1)
     monkeypatch.setattr(pdfocr.subprocess, "run", slow)
-    with pytest.raises(ocr.OcrTimeout):
+    with pytest.raises(pdfocr.OcrTimeout):
         pdfocr.page_confidence(str(tmp_path / "x.pdf"), str(tmp_path))
 
 
@@ -248,7 +246,7 @@ def test_each_ocrd_page_frees_its_scratch_before_the_next_page(tmp_path, monkeyp
     assert list(scratch.iterdir()) == []
 
 
-@pytest.mark.parametrize("error", [ocr.OcrFailed, ocr.OcrTimeout])
+@pytest.mark.parametrize("error", [pdfocr.OcrFailed, pdfocr.OcrTimeout])
 def test_a_failing_page_leaves_no_scratch_behind(tmp_path, monkeypatch, scratch, error):
     calls = []
 
@@ -272,11 +270,10 @@ def test_a_failing_page_leaves_no_scratch_behind(tmp_path, monkeypatch, scratch,
 
 
 def test_a_page_that_times_out_fails_the_job_as_a_timeout(tmp_path, monkeypatch):
-    import ocr
     def slow(*a, **k):
-        raise ocr.OcrTimeout()
+        raise pdfocr.OcrTimeout()
     monkeypatch.setattr(pdfocr, "ocr_page", slow)
-    with pytest.raises(ocr.OcrTimeout):
+    with pytest.raises(pdfocr.OcrTimeout):
         pdfocr.run(fx.scan_pdf(tmp_path / "s.pdf"))
 
 
@@ -378,7 +375,7 @@ def test_the_page_ocr_command_is_built_from_the_flag_definition_the_version_dige
         return subprocess.CompletedProcess(cmd, 1)     # a nonzero exit stops before the sidecar is read
 
     monkeypatch.setattr(pdfocr.subprocess, "run", fake_run)
-    with pytest.raises(ocr.OcrFailed):
+    with pytest.raises(pdfocr.OcrFailed):
         pdfocr._ocr_page_once(str(tmp_path / "in.pdf"), True, str(tmp_path), image=True)
     flags = pdfocr._ocr_args(image=True)
     assert cmds[0] == ["ocrmypdf", "--sidecar", str(tmp_path / "side.txt"), "--force-ocr", *flags, "--jobs", "1",
