@@ -11,7 +11,7 @@ Chat/RAG (P4), shipped models (P5), Informe semanal (P6), taxonomy and expiry ex
 ## Releases
 | Release | Contains | Gate to enable |
 |---|---|---|
-| R1 | OCR + keyword search (Exacta), unified-search provider, sidebar app, admin basics, opt-in folders | S3 counsel/DPIA gate before any real-data install |
+| R1 | OCR + keyword search (Exacta), unified-search provider, sidebar app, admin basics, opt-in folders | S3 counsel/DPIA gate (open; a real-data install does not wait for it) |
 | R1 semantic | Por significado / Mixta modes on the same app | vector coverage >= threshold (set in S0) **and** hybrid beats both single modes on the gold set (A-QUAL-4); until then the modes are shown disabled with a progress note |
 | R2 | items in "Cuts" below, when their trigger fires | per item |
 

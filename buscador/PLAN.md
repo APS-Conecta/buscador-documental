@@ -6,7 +6,7 @@ Every slice has a docs exit item.
 
 ## Order
 `P7 S3 compose harness (S0 consumes it and only adds corpus + measurements)` → **U0 mockup** (parallel with S0) → **S0** → **S1** → (**S2** ‖ **S3**) → **S4** → **S5** → **S6** → **S7**.
-Hard gates: U0 human design-review before S4 mode UI and S6; S3 legal gate before any real-data install; S0 engine ADR before S1 schema is frozen.
+Hard gates: U0 human design-review before S4 mode UI and S6; S0 engine ADR before S1 schema is frozen. The S3 legal gate is not one: the owner deferred it on 2026-10-19, so a real-data install does not wait for it.
 
 ## Slices
 ### U0. UI mockup (path: design-review only)
@@ -22,7 +22,7 @@ Work: schema (ADR-0002) with migrations and a minimal synchronous principal writ
 Work: tier 1-2 extractors, per-page text-layer detection, rotation/OSD/deskew, `spa+eng`, confidence, retry; structure-aware chunking (Artículo/Capítulo, recursive 300-500 tokens, 10-15 % overlap, heading/page prefix) with property tests; sandbox, caps, encrypted skip. Exit: gold OCR CER/WER and chunking properties pass; hostile-file tests end in `skipped`. Acceptance: A-QUAL-1, A-SAFE-1..3.
 
 ### S3. Events, reconciliation, scope and erasure (path: full; starts after S2's table shapes are merged, then runs in parallel on separate tables)
-Work: listeners → outbox; `acl_dirty` job; nightly reconciliation (manifest diff, tombstones); scope filter (`opt_in | all_readable`), `rag-excluded` deletion; erasure on user deletion; audit log; first-run notice and pause. Exit (technical): RBAC adversarial matrix 100 % (incl. circles, groupfolder ACL/deny, share expiry, download-disabled, multi-mount), stale-index test, log-hygiene canary. The counsel/DPIA gate (A-SEC-7) is an external dependency tracked as a release gate in S7 and as a hard block on any real-data install; it does not hold up S4+. Acceptance: A-SEC-1, A-SEC-3, A-SEC-5, A-SEC-6, A-OPS-3.
+Work: listeners → outbox; `acl_dirty` job; nightly reconciliation (manifest diff, tombstones); scope filter (`opt_in | all_readable`), `rag-excluded` deletion; erasure on user deletion; audit log; first-run notice and pause. Exit (technical): RBAC adversarial matrix 100 % (incl. circles, groupfolder ACL/deny, share expiry, download-disabled, multi-mount), stale-index test, log-hygiene canary. The counsel/DPIA gate (A-SEC-7) is an external dependency tracked as a release gate in S7; its four rows stay unmet, to be filled later, and it does not hold up a real-data install or S4+. Acceptance: A-SEC-1, A-SEC-3, A-SEC-5, A-SEC-6, A-OPS-3.
 
 ### S4. Embedding profiles and hybrid search (path: full)
 Work: preflight (independent of Ollama), `profiles.yaml`, editable setting + `occ buscador:profile`, query-embed process, `chunk_vec_<gen>`, modes Exacta/Por significado/Mixta (RRF k=60), filters, sort (relevance, newest, oldest, name), paging 25/50/100 with keyset cursors and the 1 000 cap, grouping, snippets, fallback on timeout. Exit: hybrid beats both single modes on the gold set; filtered recall within tolerance. Acceptance: A-QUAL-2, A-QUAL-3, A-QUAL-4, A-PERF-2, A-PERF-5, A-FUNC-1, A-FUNC-2. Needs U0 accepted for the mode UI.
