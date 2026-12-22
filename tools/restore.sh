@@ -36,9 +36,20 @@ hmac_sha256() {
 case "$DB" in *[=' ']*|postgresql://*|postgres://*) fail "TARGET_DATABASE must be a database name, not a connection string";; esac
 [ -f "$IN.hmac" ] || fail "the keyed checksum $IN.hmac is missing: a backup without it cannot be trusted"
 BD_BACKUP_MAC=$( { printf 'mac:'; cat "$KEY"; } | openssl dgst -sha256 -r | cut -d' ' -f1)
-[ "$(hmac_sha256 "$BD_BACKUP_MAC" < "$IN")" = "$(cat "$IN.hmac")" ] || fail "the keyed checksum does not match: the backup was altered, or the key is not the one that made it"
+# Refuse unless the digest the command computes from the backup and the one stored in $2 are the same 64 lowercase hex characters,
+# so a failed computation or an empty stored file never passes as equal. $1 names the check, $3 is the mismatch refusal.
+verify_digest() {
+	local what=$1 file=$2 mismatch=$3 got want
+	shift 3
+	got=$("$@" < "$IN") || fail "cannot compute the $what"
+	want=$(cat "$file"; echo x); want=${want%x}; want=${want%$'\n'}
+	[[ $got =~ ^[0-9a-f]{64}$ && $want =~ ^[0-9a-f]{64}$ ]] || fail "the $what is not one SHA-256 digest of 64 lowercase hex characters"
+	[ "$got" = "$want" ] || fail "$mismatch"
+}
+sha256_hex() { sha256sum | cut -d' ' -f1; }
+verify_digest "keyed checksum" "$IN.hmac" "the keyed checksum does not match: the backup was altered, or the key is not the one that made it" hmac_sha256 "$BD_BACKUP_MAC"
 [ -f "$IN.sha256" ] || fail "the checksum file $IN.sha256 is missing: a backup without it cannot be checked for damage"
-[ "$(sha256sum "$IN" | cut -d' ' -f1)" = "$(cat "$IN.sha256")" ] || fail "the checksum does not match: the backup is damaged"
+verify_digest "checksum" "$IN.sha256" "the checksum does not match: the backup is damaged" sha256_hex
 q() { psql -qAt -d "$DB" -c "$1"; }
 [ "$(q "select 1 from pg_database where datname = current_database()")" = 1 ] || fail "cannot connect to the target database"
 

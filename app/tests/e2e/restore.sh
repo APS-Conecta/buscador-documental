@@ -123,6 +123,32 @@ DBX cp /tmp/x.bak.sha256 /tmp/x.sha.keep; DBX rm -f /tmp/x.bak.sha256
 BAD=$(DBX bash /tmp/restore.sh /tmp/x.bak bd_restore_test 2>&1 || true); grep -q "checksum file" <<<"$BAD" || die "a backup without its checksum was accepted: $BAD"
 DBX mv /tmp/x.sha.keep /tmp/x.bak.sha256
 ok "a backup without its checksum file is refused"
+# a checksum that cannot be computed, or a stored one that is not one lowercase SHA-256 hex digest, is refused before psql runs
+DBX sh -c 'rm -rf /tmp/fail-bin /tmp/fail-sha-bin /tmp/z.bak* /tmp/fail.count /tmp/psql.called; mkdir /tmp/fail-bin /tmp/fail-sha-bin; cp /tmp/x.bak /tmp/z.bak; cp /tmp/x.bak.hmac /tmp/z.bak.hmac; cp /tmp/x.bak.sha256 /tmp/z.bak.sha256
+	printf "#!/bin/sh\ntouch /tmp/psql.called\nexec %s \"\$@\"\n" "$(command -v psql)" > /tmp/fail-bin/psql
+	cp /tmp/fail-bin/psql /tmp/fail-sha-bin/psql; printf "#!/bin/sh\nexit 1\n" > /tmp/fail-sha-bin/sha256sum
+	printf "#!/bin/sh\nif [ \"\$*\" = \"dgst -sha256 -r\" ]; then n=\$(cat /tmp/fail.count 2>/dev/null || echo 0); echo \$((n + 1)) > /tmp/fail.count; [ \$((n + 1)) -lt 2 ] || exit 1; fi\nexec %s \"\$@\"\n" "$(command -v openssl)" > /tmp/fail-bin/openssl
+	chmod 755 /tmp/fail-bin/* /tmp/fail-sha-bin/*'
+REFUSED() { # $1 expected message, $2 what was refused, $3 optional wrapper directory put first on PATH
+	DBX rm -f /tmp/psql.called /tmp/fail.count
+	BAD=$($C exec -T -e PGUSER=postgres -e BD_BACKUP_KEY_FILE=/tmp/bd.key db sh -c 'PATH=${3:+$3:}$PATH; export PATH; exec bash /tmp/restore.sh /tmp/z.bak bd_restore_test 2>&1' sh "$1" "$2" "${3:-}" || true)
+	grep -q "$1" <<<"$BAD" || die "$2 was not refused as '$1': $BAD"
+	DBX test ! -e /tmp/psql.called || die "$2: psql ran before the refusal"
+}
+DBX sh -c ': > /tmp/z.bak.hmac'
+REFUSED "cannot compute the keyed checksum" "a failed keyed checksum computation with an empty .hmac" /tmp/fail-bin
+DBX cp /tmp/x.bak.hmac /tmp/z.bak.hmac; DBX sh -c ': > /tmp/z.bak.sha256'
+REFUSED "cannot compute the checksum" "a failed checksum computation with an empty .sha256" /tmp/fail-sha-bin
+for BADDIGEST in "" "$(printf 'A%.0s' $(seq 64))" "$(printf 'a%.0s' $(seq 63))" "$(printf 'a%.0s' $(seq 65))"; do
+	DBX sh -c 'printf "%s\n" "$1" > /tmp/z.bak.sha256' sh "$BADDIGEST"
+	REFUSED "not one SHA-256 digest" "a .sha256 of '$BADDIGEST'"
+	DBX cp /tmp/x.bak.sha256 /tmp/z.bak.sha256; DBX sh -c 'printf "%s\n" "$1" > /tmp/z.bak.hmac' sh "$BADDIGEST"
+	REFUSED "not one SHA-256 digest" "a .hmac of '$BADDIGEST'"
+	DBX cp /tmp/x.bak.hmac /tmp/z.bak.hmac
+done
+DBX sh -c 'printf "%s\n\n" "$(cat /tmp/x.bak.sha256)" > /tmp/z.bak.sha256'
+REFUSED "not one SHA-256 digest" "a .sha256 with a second newline"
+ok "an uncomputable checksum and a stored checksum that is not one lowercase SHA-256 digest are refused before psql runs"
 # a backup of another schema version is refused (the live schema here is the version the script supports)
 DBX sh -c 'rm -f /tmp/newer.bak*'
 $PSQL -c "UPDATE aps_search.schema_meta SET schema_ver = 99" >/dev/null
