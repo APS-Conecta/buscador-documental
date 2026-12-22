@@ -9,7 +9,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- A file whose lookup fails after another lookup of the same request completed is dropped like any unreadable hit, so one broken file in a later recheck batch no longer ends the search as `unavailable` or discards hits already picked; `unavailable` stays for a request where no lookup has completed and every lookup of the call failed (#126).
+- A file whose lookup fails after another lookup of the same request completed is dropped like any unreadable hit, and the search keeps the hits already picked; `unavailable` stays for a request where no lookup has completed and every lookup of the call failed (#126).
 
 ## [0.1.3] - 2026-12-19
 
